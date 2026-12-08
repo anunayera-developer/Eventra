@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-display: 'Outfit', system-ui, sans-serif;
+
+  /* Wine Burgundy Brand Palette */
+  --color-wine-50: #FCF6F8;
+  --color-wine-100: #F7EBEF;
+  --color-wine-200: #F2DBE3;
+  --color-wine-700: #7C2B3F;
+  --color-wine-800: #5B1C2E;
+
+  /* Event Platform Color Variants */
+  --color-event-indigo: #4F46E5;
+  --color-event-rose: #E11D48;
+  --color-event-amber: #D97706;
+  --color-event-emerald: #059669;
+
+  --color-surface: #F8F8F6;
+  --color-surface-card: #FFFFFF;
+  --color-dark: #252A2F;
+  --color-muted: #697078;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  background-color: #F8F8F6;
+  color: #252A2F;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display, .font-serif {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+/* Hide native browser password reveal/clear icons so custom toggle is the only one */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F1EF;
+}
+::-webkit-scrollbar-thumb {
+  background: #D8D8D4;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7C2B3F;
+}
+
+/* Glassmorphism & 3D Utilities */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.navbar-glass {
+  background: rgba(248, 248, 246, 0.78);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-bottom: 1px solid rgba(214, 211, 209, 0.65);
+}
+
+.navbar-glass-scrolled {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 18px 42px -14px rgba(124, 43, 63, 0.18),
+    0 4px 16px -4px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Smooth GPU-only Landing Page Animations */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.35) 50%, transparent 80%);
+  transform: translate3d(-150%, 0, 0);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-shine:hover::after {
+  transform: translate3d(260%, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-float,
+  .btn-shine::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.wine-gradient {
+  background: linear-gradient(135deg, #7C2B3F 0%, #5B1C2E 100%);
+}
+
+.event-gradient-vibrant {
+  background: linear-gradient(135deg, #7C2B3F 0%, #9F1239 50%, #4F46E5 100%);
+}
+
+/* Smooth Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+
+/* Print Formatting */
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+  header, footer, .print-hide {
+    display: none !important;
+  }
+}
