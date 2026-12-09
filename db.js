@@ -68,13 +68,15 @@ function buildDbSettings() {
     process.env.DATABASE_URL || process.env.MYSQL_URL || process.env.DB_URL
   );
 
-  const host = process.env.DB_HOST || urlParts.host || '127.0.0.1';
-  const port = Number(process.env.DB_PORT || urlParts.port || 3306);
-  const user = process.env.DB_USERNAME || process.env.DB_USER || urlParts.user || 'root';
-  const password = process.env.DB_PASSWORD ?? urlParts.password ?? 'root';
-  const dbName = process.env.DB_DATABASE || process.env.DB_NAME || urlParts.database || 'eventra_platform';
+  const envHost = process.env.DB_HOST;
+  const ignoreLocalHostOnCloud = Boolean(urlParts.host) && (!envHost || envHost === '127.0.0.1' || envHost === 'localhost');
+  const host = (ignoreLocalHostOnCloud ? urlParts.host : envHost) || urlParts.host || '127.0.0.1';
+  const port = Number((ignoreLocalHostOnCloud ? urlParts.port : process.env.DB_PORT) || urlParts.port || 3306);
+  const user = (ignoreLocalHostOnCloud ? urlParts.user : (process.env.DB_USERNAME || process.env.DB_USER)) || urlParts.user || 'root';
+  const password = (ignoreLocalHostOnCloud ? urlParts.password : process.env.DB_PASSWORD) ?? urlParts.password ?? 'root';
+  const dbName = (ignoreLocalHostOnCloud ? urlParts.database : (process.env.DB_DATABASE || process.env.DB_NAME)) || urlParts.database || 'eventra_platform';
   const hasExplicitDb = Boolean(
-    process.env.DB_DATABASE || process.env.DB_NAME || urlParts.database
+    (!ignoreLocalHostOnCloud && (process.env.DB_DATABASE || process.env.DB_NAME)) || urlParts.database
   );
 
   const hostRequiresSsl = SSL_REQUIRED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
