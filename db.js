@@ -269,6 +269,7 @@ export async function initDatabase() {
   `);
   await ensureColumn(db, 'events', 'fest_id', 'BIGINT NULL');
   await ensureColumn(db, 'events', 'visibility', "VARCHAR(30) DEFAULT 'public'");
+  await ensureColumn(db, 'events', 'assigned_coordinator', 'VARCHAR(255) NULL');
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS coordinator_assignments (
