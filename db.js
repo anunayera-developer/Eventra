@@ -18,16 +18,43 @@ const SSL_REQUIRED_HOST_SUFFIXES = [
   '.mysql.database.azure.com',
 ];
 
-function parseConnectionUrl(rawUrl) {
-  if (!rawUrl) return {};
+function isProductionEnv() {
+  return Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
+}
+
+function isLocalOrPrivateHost(host) {
+  if (!host) return true;
+  const h = String(host).trim().toLowerCase();
+  return (
+    h === '127.0.0.1' ||
+    h === 'localhost' ||
+    h === '::1' ||
+    h.endsWith('.railway.internal')
+  );
+}
+
+function safeDecodeComponent(value) {
+  if (value === undefined || value === null) return undefined;
   try {
-    const parsed = new URL(rawUrl);
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function parseConnectionUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (!parsed.hostname) return null;
     return {
-      host: parsed.hostname || undefined,
-      port: parsed.port ? Number(parsed.port) : undefined,
-      user: parsed.username ? decodeURIComponent(parsed.username) : undefined,
-      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
-      database: parsed.pathname ? parsed.pathname.replace(/^\//, '') || undefined : undefined,
+      host: parsed.hostname,
+      port: parsed.port ? Number(parsed.port) : 3306,
+      user: safeDecodeComponent(parsed.username) || undefined,
+      password: parsed.password !== undefined ? safeDecodeComponent(parsed.password) : undefined,
+      database: parsed.pathname ? safeDecodeComponent(parsed.pathname.replace(/^\//, '')) || undefined : undefined,
       sslParam:
         parsed.searchParams.get('ssl') ||
         parsed.searchParams.get('ssl-mode') ||
@@ -35,7 +62,7 @@ function parseConnectionUrl(rawUrl) {
         undefined,
     };
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -64,24 +91,91 @@ function resolveSslCa(host) {
 }
 
 function buildDbSettings() {
-  const urlParts = parseConnectionUrl(
-    process.env.DATABASE_URL || process.env.MYSQL_URL || process.env.DB_URL
-  );
+  const isProd = isProductionEnv();
+  let source = null;
+  let host;
+  let port;
+  let user;
+  let password;
+  let dbName;
+  let sslParam;
+  let hasExplicitDb = false;
 
-  const envHost = process.env.DB_HOST;
-  const ignoreLocalHostOnCloud = Boolean(urlParts.host) && (!envHost || envHost === '127.0.0.1' || envHost === 'localhost');
-  const host = (ignoreLocalHostOnCloud ? urlParts.host : envHost) || urlParts.host || '127.0.0.1';
-  const port = Number((ignoreLocalHostOnCloud ? urlParts.port : process.env.DB_PORT) || urlParts.port || 3306);
-  const user = (ignoreLocalHostOnCloud ? urlParts.user : (process.env.DB_USERNAME || process.env.DB_USER)) || urlParts.user || 'root';
-  const password = (ignoreLocalHostOnCloud ? urlParts.password : process.env.DB_PASSWORD) ?? urlParts.password ?? 'root';
-  const dbName = (ignoreLocalHostOnCloud ? urlParts.database : (process.env.DB_DATABASE || process.env.DB_NAME)) || urlParts.database || 'eventra_platform';
-  const hasExplicitDb = Boolean(
-    (!ignoreLocalHostOnCloud && (process.env.DB_DATABASE || process.env.DB_NAME)) || urlParts.database
-  );
+  // 1. Explicit DB_* variables (never mix host from one source and user from another)
+  const explicitDbHost = (process.env.DB_HOST || '').trim();
+  if (explicitDbHost && !(isProd && isLocalOrPrivateHost(explicitDbHost))) {
+    source = 'DB_*';
+    host = explicitDbHost;
+    port = Number(process.env.DB_PORT || 3306);
+    user = (process.env.DB_USER || process.env.DB_USERNAME || '').trim() || undefined;
+    password = process.env.DB_PASSWORD;
+    dbName = (process.env.DB_NAME || process.env.DB_DATABASE || '').trim() || 'eventra_platform';
+    hasExplicitDb = Boolean(process.env.DB_NAME || process.env.DB_DATABASE);
+  }
+
+  // 2. Explicit Railway MYSQL* variables (skip *.railway.internal in Vercel/external prod)
+  if (!source) {
+    const railwayHost = (process.env.MYSQLHOST || '').trim();
+    if (railwayHost && !(isProd && isLocalOrPrivateHost(railwayHost))) {
+      source = 'MYSQL*';
+      host = railwayHost;
+      port = Number(process.env.MYSQLPORT || 3306);
+      user = (process.env.MYSQLUSER || '').trim() || undefined;
+      password = process.env.MYSQLPASSWORD;
+      dbName = (process.env.MYSQLDATABASE || process.env.DB_NAME || process.env.DB_DATABASE || '').trim() || 'eventra_platform';
+      hasExplicitDb = Boolean(process.env.MYSQLDATABASE || process.env.DB_NAME || process.env.DB_DATABASE);
+    }
+  }
+
+  // 3. Connection URLs in strict precedence: MYSQL_PUBLIC_URL -> MYSQL_URL -> DATABASE_URL -> DB_URL
+  if (!source) {
+    const urlCandidates = [
+      ['MYSQL_PUBLIC_URL', process.env.MYSQL_PUBLIC_URL],
+      ['MYSQL_URL', process.env.MYSQL_URL],
+      ['DATABASE_URL', process.env.DATABASE_URL],
+      ['DB_URL', process.env.DB_URL],
+    ];
+    for (const [candidateName, candidateVal] of urlCandidates) {
+      const parsed = parseConnectionUrl(candidateVal);
+      if (!parsed) continue;
+      if (isProd && isLocalOrPrivateHost(parsed.host)) continue;
+      source = candidateName;
+      host = parsed.host;
+      port = parsed.port || 3306;
+      user = parsed.user;
+      password = parsed.password;
+      dbName = (process.env.DB_NAME || process.env.DB_DATABASE || parsed.database || 'eventra_platform').trim();
+      sslParam = parsed.sslParam;
+      hasExplicitDb = Boolean(parsed.database || process.env.DB_NAME || process.env.DB_DATABASE);
+      break;
+    }
+  }
+
+  // 4. Local development fallback ONLY (never in production / Vercel)
+  if (!source) {
+    if (isProd) {
+      throw new Error(
+        'Database configuration missing or unreachable in production. Set DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME or MYSQL_PUBLIC_URL/DATABASE_URL (localhost and *.railway.internal cannot be reached from Vercel).'
+      );
+    }
+    source = 'local-dev';
+    host = explicitDbHost || '127.0.0.1';
+    port = Number(process.env.DB_PORT || 3306);
+    user = (process.env.DB_USER || process.env.DB_USERNAME || 'root').trim();
+    password = process.env.DB_PASSWORD ?? 'root';
+    dbName = (process.env.DB_NAME || process.env.DB_DATABASE || 'eventra_platform').trim();
+    hasExplicitDb = Boolean(process.env.DB_NAME || process.env.DB_DATABASE);
+  }
+
+  if (isProd && (!user || password === undefined || password === '')) {
+    throw new Error(
+      `Incomplete database credentials from ${source}: ensure both username and password are set.`
+    );
+  }
 
   const hostRequiresSsl = SSL_REQUIRED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
   const sslUrlEnabled =
-    Boolean(urlParts.sslParam) && urlParts.sslParam.toLowerCase() !== 'disabled' && urlParts.sslParam !== 'false';
+    Boolean(sslParam) && sslParam.toLowerCase() !== 'disabled' && sslParam !== 'false';
   const useSsl =
     process.env.DB_SSL !== 'false' &&
     (process.env.DB_SSL === 'true' ||
@@ -97,6 +191,7 @@ function buildDbSettings() {
     password,
     connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
     enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
   };
 
   if (useSsl) {
@@ -107,12 +202,20 @@ function buildDbSettings() {
     };
   }
 
-  return { config, dbName, hasExplicitDb };
+  return { config, dbName, hasExplicitDb, source, useSsl };
 }
 
-const { config: DB_CONFIG, dbName: DB_NAME, hasExplicitDb: HAS_EXPLICIT_DB } = buildDbSettings();
-
-let pool;
+export function getDatabaseDiagnostics() {
+  const settings = buildDbSettings();
+  return {
+    source: settings.source,
+    host: settings.config.host,
+    port: settings.config.port,
+    user: settings.config.user,
+    database: settings.dbName,
+    ssl: settings.useSsl,
+  };
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -134,21 +237,33 @@ export function verifyPassword(password, storedHash) {
 }
 
 export async function getPool() {
-  if (!pool) {
-    if (!HAS_EXPLICIT_DB) {
-      const tempConn = await mysql.createConnection(DB_CONFIG);
-      await tempConn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-      await tempConn.end();
+  if (!globalThis.__eventraPool) {
+    const { config: dbConfig, dbName, hasExplicitDb, source, useSsl } = buildDbSettings();
+    console.info(
+      `[DB] Initializing MySQL pool via ${source} -> ${dbConfig.user}@${dbConfig.host}:${dbConfig.port}/${dbName} (ssl=${useSsl})`
+    );
+
+    if (!hasExplicitDb && !isProductionEnv()) {
+      const tempConn = await mysql.createConnection(dbConfig);
+      try {
+        await tempConn.query(
+          `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+        );
+      } finally {
+        await tempConn.end();
+      }
     }
 
-    pool = mysql.createPool({
-      ...DB_CONFIG,
-      database: DB_NAME,
+    globalThis.__eventraPool = mysql.createPool({
+      ...dbConfig,
+      database: dbName,
       waitForConnections: true,
       connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || (process.env.VERCEL ? 5 : 10)),
+      maxIdle: Number(process.env.DB_MAX_IDLE || (process.env.VERCEL ? 3 : 5)),
+      idleTimeout: 60000,
     });
   }
-  return pool;
+  return globalThis.__eventraPool;
 }
 
 export async function checkDatabaseConnection() {
@@ -164,6 +279,26 @@ async function ensureColumn(db, table, column, definition) {
 }
 
 export async function initDatabase() {
+  if (!globalThis.__eventraInitPromise) {
+    globalThis.__eventraInitPromise = runDatabaseInit().catch((err) => {
+      globalThis.__eventraInitPromise = null;
+      if (err?.code === 'ER_ACCESS_DENIED_ERROR' || err?.errno === 1045) {
+        try {
+          const diag = getDatabaseDiagnostics();
+          console.error(
+            `[DB] Authentication failed (ER_ACCESS_DENIED_ERROR) using ${diag.source} (${diag.user}@${diag.host}:${diag.port}/${diag.database})`
+          );
+        } catch {
+          // Ignore diagnostic formatting error
+        }
+      }
+      throw err;
+    });
+  }
+  return globalThis.__eventraInitPromise;
+}
+
+async function runDatabaseInit() {
   const db = await getPool();
 
   await db.query(`
