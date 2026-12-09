@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 import {
   Sparkles,
@@ -196,15 +197,21 @@ export default function HomeView() {
   });
 
   useEffect(() => {
-    if (introStage !== 'playing') return;
+    if (introStage !== 'playing') {
+      document.body.style.overflow = '';
+      return;
+    }
+    document.body.style.overflow = 'hidden';
     const t1 = setTimeout(() => setIntroStage('exiting'), 2800);
     const t2 = setTimeout(() => {
       setIntroStage('done');
+      document.body.style.overflow = '';
       sessionStorage.setItem('eventra_intro_seen', '1');
     }, 3550);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      document.body.style.overflow = '';
     };
   }, [introStage]);
 
@@ -258,6 +265,10 @@ export default function HomeView() {
           0% { transform: translateX(0%); }
           100% { transform: translateX(-50%); }
         }
+        @keyframes marqueeFlowReverse {
+          0% { transform: translateX(-50%); }
+          100% { transform: translateX(0%); }
+        }
         @keyframes spinSlow {
           0% { transform: rotate(0deg); }
           100% { transform: rotate(360deg); }
@@ -302,6 +313,7 @@ export default function HomeView() {
           100% { transform: translateX(240%) skewX(-20deg); }
         }
         .animate-marquee { animation: marqueeFlow 30s linear infinite; }
+        .animate-marquee-reverse { animation: marqueeFlowReverse 32s linear infinite; }
         .animate-spin-slow { animation: spinSlow 46s linear infinite; }
         .animate-spin-reverse { animation: spinReverse 34s linear infinite; }
         .animate-gradient-text { background-size: 220% auto; animation: gradientShift 6s ease infinite; }
@@ -317,49 +329,53 @@ export default function HomeView() {
         .intro-sheen { animation: introSheen 1500ms ease-in-out 750ms both; }
       `}</style>
 
-      {/* 3.5-Second Creative Logo Intro Curtain */}
-      {introStage !== 'done' && (
-        <div
-          className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#12070B] text-white overflow-hidden transition-all duration-700 ${
-            introStage === 'exiting' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
-          }`}
-        >
-          {/* Ambient Orbital Rings */}
-          <div className="absolute w-[520px] h-[520px] rounded-full border border-rose-300/10 animate-spin-slow pointer-events-none" />
-          <div className="absolute w-[360px] h-[360px] rounded-full border border-amber-200/15 animate-spin-reverse pointer-events-none" />
-          <div className="absolute w-72 h-72 rounded-full bg-[#7C2B3F]/40 blur-3xl pointer-events-none" />
-
-          <div className="relative flex flex-col items-center gap-6 px-6 text-center">
-            <div className="intro-logo relative w-28 h-28 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/25 p-4 shadow-2xl shadow-[#7C2B3F]/50 overflow-hidden flex items-center justify-center">
-              <div className="intro-sheen absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-white/45 to-transparent pointer-events-none" />
-              <img src="/images/eventra-logo.png" alt="EVENTRA" className="w-full h-full object-contain rounded-2xl relative z-10" />
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="intro-title text-2xl sm:text-3xl font-black font-display tracking-[0.35em] text-white pl-[0.35em]">
-                EVENTRA
-              </h2>
-              <p className="text-[11px] uppercase tracking-[0.28em] text-rose-200/75 font-semibold">
-                Every Event &bull; One Stage
-              </p>
-            </div>
-
-            <div className="w-48 h-1 rounded-full bg-white/10 overflow-hidden mt-1">
-              <div className="intro-bar h-full rounded-full bg-gradient-to-r from-rose-400 via-amber-300 to-indigo-400" />
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              setIntroStage('done');
-              sessionStorage.setItem('eventra_intro_seen', '1');
-            }}
-            className="absolute bottom-8 right-8 text-[11px] font-bold uppercase tracking-widest text-white/50 hover:text-white transition-colors cursor-pointer"
+      {/* 3.5-Second Creative Logo Intro Curtain (Portal to document.body for 100% full-viewport coverage) */}
+      {introStage !== 'done' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className={`fixed inset-0 w-screen h-[100dvh] z-[9999] flex flex-col items-center justify-center bg-[#12070B] text-white overflow-hidden transition-all duration-700 ${
+              introStage === 'exiting' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
+            }`}
           >
-            Skip &rarr;
-          </button>
-        </div>
-      )}
+            {/* Ambient Orbital Rings */}
+            <div className="absolute w-[520px] h-[520px] rounded-full border border-rose-300/10 animate-spin-slow pointer-events-none" />
+            <div className="absolute w-[360px] h-[360px] rounded-full border border-amber-200/15 animate-spin-reverse pointer-events-none" />
+            <div className="absolute w-72 h-72 rounded-full bg-[#7C2B3F]/40 blur-3xl pointer-events-none" />
+
+            <div className="relative flex flex-col items-center gap-6 px-6 text-center">
+              <div className="intro-logo relative w-28 h-28 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/25 p-4 shadow-2xl shadow-[#7C2B3F]/50 overflow-hidden flex items-center justify-center">
+                <div className="intro-sheen absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-white/45 to-transparent pointer-events-none" />
+                <img src="/images/eventra-logo.png" alt="EVENTRA" className="w-full h-full object-contain rounded-2xl relative z-10" />
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="intro-title text-2xl sm:text-3xl font-black font-display tracking-[0.35em] text-white pl-[0.35em]">
+                  EVENTRA
+                </h2>
+                <p className="text-[11px] uppercase tracking-[0.28em] text-rose-200/75 font-semibold">
+                  Every Event &bull; One Stage
+                </p>
+              </div>
+
+              <div className="w-48 h-1 rounded-full bg-white/10 overflow-hidden mt-1">
+                <div className="intro-bar h-full rounded-full bg-gradient-to-r from-rose-400 via-amber-300 to-indigo-400" />
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setIntroStage('done');
+                document.body.style.overflow = '';
+                sessionStorage.setItem('eventra_intro_seen', '1');
+              }}
+              className="absolute bottom-8 right-8 text-[11px] font-bold uppercase tracking-widest text-white/50 hover:text-white transition-colors cursor-pointer"
+            >
+              Skip &rarr;
+            </button>
+          </div>,
+          document.body
+        )}
 
       {/* Top Scroll Progress Bar */}
       <div className="fixed top-0 left-0 right-0 h-[3px] z-50 pointer-events-none bg-transparent">
@@ -547,25 +563,48 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* SINGLE KINETIC MARQUEE RIBBON */}
-      <div className="relative -mt-12 overflow-hidden py-4 bg-[#18181B] text-white border-y border-stone-800 -rotate-1 scale-[1.02] shadow-xl">
-        <div className="flex whitespace-nowrap animate-marquee gap-10 text-xs font-extrabold uppercase tracking-[0.22em] text-stone-300">
-          {[...Array(2)].map((_, idx) => (
-            <div key={idx} className="flex items-center gap-10 shrink-0">
-              <span className="text-amber-300">HACKATHONS</span>
-              <span>•</span>
-              <span>CULTURAL FESTS</span>
-              <span>•</span>
-              <span className="text-rose-300">LIVE QR GATE CHECK-IN</span>
-              <span>•</span>
-              <span>WORKSHOPS &amp; LABS</span>
-              <span>•</span>
-              <span className="text-emerald-300">PDF CERTIFICATES</span>
-              <span>•</span>
-              <span>CAMPUS CHAMPIONSHIPS</span>
-              <span>•</span>
-            </div>
-          ))}
+      {/* DUAL COUNTER-SCROLLING KINETIC MARQUEE RIBBONS */}
+      <div className="relative -mt-12 space-y-2.5 -rotate-1 scale-[1.03] select-none">
+        <div className="overflow-hidden py-3.5 bg-[#18181B] text-white border-y border-stone-800 shadow-xl">
+          <div className="flex whitespace-nowrap animate-marquee gap-10 text-xs font-extrabold uppercase tracking-[0.22em] text-stone-300">
+            {[...Array(2)].map((_, idx) => (
+              <div key={idx} className="flex items-center gap-10 shrink-0">
+                <span className="text-amber-300">HACKATHONS</span>
+                <span>•</span>
+                <span>CULTURAL FESTS</span>
+                <span>•</span>
+                <span className="text-rose-300">LIVE QR GATE CHECK-IN</span>
+                <span>•</span>
+                <span>WORKSHOPS &amp; LABS</span>
+                <span>•</span>
+                <span className="text-emerald-300">PDF CERTIFICATES ATTACHED</span>
+                <span>•</span>
+                <span>CAMPUS CHAMPIONSHIPS</span>
+                <span>•</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-hidden py-3 bg-gradient-to-r from-[#7C2B3F] via-rose-600 to-indigo-600 text-white shadow-lg">
+          <div className="flex whitespace-nowrap animate-marquee-reverse gap-10 text-[11px] font-extrabold uppercase tracking-[0.22em] text-white/95">
+            {[...Array(2)].map((_, idx) => (
+              <div key={idx} className="flex items-center gap-10 shrink-0">
+                <span>INSTANT GUEST PASSES</span>
+                <span>•</span>
+                <span>FEST TO EVENT MAPPING</span>
+                <span>•</span>
+                <span>QR CREDENTIAL VERIFICATION</span>
+                <span>•</span>
+                <span>ORG-ISOLATED WORKSPACES</span>
+                <span>•</span>
+                <span>DIRECT WINNER EMAILS</span>
+                <span>•</span>
+                <span>FAST GATE CHECKOUT</span>
+                <span>•</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
