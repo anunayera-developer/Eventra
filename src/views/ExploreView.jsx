@@ -4,25 +4,39 @@ import { Search, Compass, Calendar, MapPin, ArrowRight } from 'lucide-react';
 import { resolveBannerUrl, getFallbackBannerUrl } from '../utils/media';
 
 export default function ExploreView() {
-  const { events, categories, route, navigateTo } = useApp();
+  const { events, fests, categories, route, navigateTo } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedType, setSelectedType] = useState('all');
+  const [selectedFestId, setSelectedFestId] = useState(null);
 
   useEffect(() => {
     if (route.param) {
       if (route.param.startsWith('cat:')) {
         setSelectedCategory(route.param.replace('cat:', ''));
+        setSelectedFestId(null);
+        setSearchQuery('');
+      } else if (route.param.startsWith('fest:')) {
+        setSelectedFestId(Number(route.param.replace('fest:', '')));
+        setSelectedCategory('all');
         setSearchQuery('');
       } else {
         setSearchQuery(decodeURIComponent(route.param));
         setSelectedCategory('all');
+        setSelectedFestId(null);
       }
+    } else {
+      setSelectedFestId(null);
     }
   }, [route.param]);
 
+  const activeFest = selectedFestId ? (fests || []).find((f) => Number(f.id) === Number(selectedFestId)) : null;
+
   const filteredEvents = events.filter((event) => {
     if (event.visibility === 'private' || event.visibility === 'unlisted' || event.status === 'draft') {
+      return false;
+    }
+    if (selectedFestId && Number(event.festId) !== Number(selectedFestId)) {
       return false;
     }
     const matchesSearch = 
@@ -45,13 +59,39 @@ export default function ExploreView() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Page Header */}
-      <div>
-        <h1 className="text-3xl font-extrabold text-stone-900 font-serif">
-          Explore Events Directory
-        </h1>
-        <p className="text-stone-500 text-sm mt-1">
-          Discover upcoming campus hackathons, technical symposia, concerts and certified workshops.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          {activeFest ? (
+            <>
+              <div className="text-xs font-bold text-[#7C2B3F] mb-1">
+                Fests &rarr; {activeFest.name}
+              </div>
+              <h1 className="text-3xl font-extrabold text-stone-900 font-serif">
+                {activeFest.name} Events
+              </h1>
+              <p className="text-stone-500 text-sm mt-1">
+                {activeFest.startDate} – {activeFest.endDate} {activeFest.venue ? `• ${activeFest.venue}` : ''}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-extrabold text-stone-900 font-serif">
+                Explore Events Directory
+              </h1>
+              <p className="text-stone-500 text-sm mt-1">
+                Discover upcoming campus hackathons, technical symposia, concerts and certified workshops.
+              </p>
+            </>
+          )}
+        </div>
+        {activeFest && (
+          <button
+            onClick={() => navigateTo('explore')}
+            className="px-4 py-2 rounded-xl bg-white border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer self-start sm:self-auto"
+          >
+            Show All Events
+          </button>
+        )}
       </div>
 
       {/* Filter and Search Bar */}

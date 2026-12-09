@@ -1,17 +1,114 @@
 import mysql from 'mysql2/promise';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import tls from 'tls';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-const DB_CONFIG = {
-  host: process.env.DB_HOST || '127.0.0.1',
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USERNAME || 'root',
-  password: process.env.DB_PASSWORD || 'root',
-};
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-const DB_NAME = 'eventra_platform';
+const SSL_REQUIRED_HOST_SUFFIXES = [
+  '.tidbcloud.com',
+  '.psdb.cloud',
+  '.aivencloud.com',
+  '.mysql.database.azure.com',
+];
+
+function parseConnectionUrl(rawUrl) {
+  if (!rawUrl) return {};
+  try {
+    const parsed = new URL(rawUrl);
+    return {
+      host: parsed.hostname || undefined,
+      port: parsed.port ? Number(parsed.port) : undefined,
+      user: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+      database: parsed.pathname ? parsed.pathname.replace(/^\//, '') || undefined : undefined,
+      sslParam:
+        parsed.searchParams.get('ssl') ||
+        parsed.searchParams.get('ssl-mode') ||
+        parsed.searchParams.get('sslmode') ||
+        undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function resolveSslCa(host) {
+  if (process.env.DB_SSL_CA) {
+    const raw = process.env.DB_SSL_CA.trim();
+    const pem = raw.includes('BEGIN CERTIFICATE')
+      ? raw.replace(/\\n/g, '\n')
+      : Buffer.from(raw, 'base64').toString('utf8');
+    return [...tls.rootCertificates, pem];
+  }
+
+  if (process.env.DB_SSL_CA_PATH && fs.existsSync(process.env.DB_SSL_CA_PATH)) {
+    return [...tls.rootCertificates, fs.readFileSync(process.env.DB_SSL_CA_PATH, 'utf8')];
+  }
+
+  const bundledCaPath = path.join(__dirname, 'isrgrootx1.pem');
+  if (
+    fs.existsSync(bundledCaPath) &&
+    (process.env.DB_SSL === 'true' || host.endsWith('.tidbcloud.com'))
+  ) {
+    return [...tls.rootCertificates, fs.readFileSync(bundledCaPath, 'utf8')];
+  }
+
+  return undefined;
+}
+
+function buildDbSettings() {
+  const urlParts = parseConnectionUrl(
+    process.env.DATABASE_URL || process.env.MYSQL_URL || process.env.DB_URL
+  );
+
+  const host = process.env.DB_HOST || urlParts.host || '127.0.0.1';
+  const port = Number(process.env.DB_PORT || urlParts.port || 3306);
+  const user = process.env.DB_USERNAME || process.env.DB_USER || urlParts.user || 'root';
+  const password = process.env.DB_PASSWORD ?? urlParts.password ?? 'root';
+  const dbName = process.env.DB_DATABASE || process.env.DB_NAME || urlParts.database || 'eventra_platform';
+  const hasExplicitDb = Boolean(
+    process.env.DB_DATABASE || process.env.DB_NAME || urlParts.database
+  );
+
+  const hostRequiresSsl = SSL_REQUIRED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  const sslUrlEnabled =
+    Boolean(urlParts.sslParam) && urlParts.sslParam.toLowerCase() !== 'disabled' && urlParts.sslParam !== 'false';
+  const useSsl =
+    process.env.DB_SSL !== 'false' &&
+    (process.env.DB_SSL === 'true' ||
+      Boolean(process.env.DB_SSL_CA) ||
+      Boolean(process.env.DB_SSL_CA_PATH) ||
+      sslUrlEnabled ||
+      hostRequiresSsl);
+
+  const config = {
+    host,
+    port,
+    user,
+    password,
+    connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
+    enableKeepAlive: true,
+  };
+
+  if (useSsl) {
+    const ca = resolveSslCa(host);
+    config.ssl = {
+      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+      ...(ca ? { ca } : {}),
+    };
+  }
+
+  return { config, dbName, hasExplicitDb };
+}
+
+const { config: DB_CONFIG, dbName: DB_NAME, hasExplicitDb: HAS_EXPLICIT_DB } = buildDbSettings();
 
 let pool;
 
@@ -31,23 +128,30 @@ export function verifyPassword(password, storedHash) {
     if (derived.length !== original.length) return false;
     return crypto.timingSafeEqual(derived, original);
   }
-  return password === storedHash;
+  return false;
 }
 
 export async function getPool() {
   if (!pool) {
-    const tempConn = await mysql.createConnection(DB_CONFIG);
-    await tempConn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-    await tempConn.end();
+    if (!HAS_EXPLICIT_DB) {
+      const tempConn = await mysql.createConnection(DB_CONFIG);
+      await tempConn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+      await tempConn.end();
+    }
 
     pool = mysql.createPool({
       ...DB_CONFIG,
       database: DB_NAME,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || (process.env.VERCEL ? 5 : 10)),
     });
   }
   return pool;
+}
+
+export async function checkDatabaseConnection() {
+  const db = await getPool();
+  await db.query('SELECT 1');
 }
 
 async function ensureColumn(db, table, column, definition) {
@@ -115,10 +219,13 @@ export async function initDatabase() {
       start_date VARCHAR(100),
       end_date VARCHAR(100),
       venue VARCHAR(255),
-      status ENUM('upcoming', 'ongoing', 'completed', 'cancelled') DEFAULT 'upcoming',
+      banner LONGTEXT NULL,
+      status VARCHAR(50) DEFAULT 'upcoming',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  await ensureColumn(db, 'fests', 'banner', 'LONGTEXT NULL');
+  await db.query(`ALTER TABLE fests MODIFY COLUMN status VARCHAR(50) DEFAULT 'upcoming'`);
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS categories (
@@ -311,6 +418,29 @@ export async function initDatabase() {
     if (u.password && !u.password.startsWith('scrypt$')) {
       const hashed = hashPassword(u.password);
       await db.query('UPDATE users SET password = ? WHERE id = ?', [hashed, u.id]);
+    }
+  }
+
+  // Seed Super Admin from environment variables (never hardcoded)
+  const seedAdminEmail = (process.env.SUPER_ADMIN_EMAIL || '').trim();
+  const seedAdminPassword = process.env.SUPER_ADMIN_PASSWORD || '';
+  const seedAdminName = (process.env.SUPER_ADMIN_NAME || 'Super Administrator').trim();
+  if (seedAdminEmail && seedAdminPassword) {
+    const [existingAdmin] = await db.query(
+      "SELECT id FROM users WHERE email = ? OR role = 'super_admin' LIMIT 1",
+      [seedAdminEmail]
+    );
+    const hashedPass = hashPassword(seedAdminPassword);
+    if (!existingAdmin.length) {
+      await db.query(
+        "INSERT INTO users (name, email, password, role, status, title) VALUES (?, ?, ?, 'super_admin', 'active', 'Platform Administrator')",
+        [seedAdminName, seedAdminEmail, hashedPass]
+      );
+    } else if (process.env.SUPER_ADMIN_FORCE_SYNC === 'true') {
+      await db.query(
+        'UPDATE users SET email = ?, password = ?, name = ? WHERE id = ?',
+        [seedAdminEmail, hashedPass, seedAdminName, existingAdmin[0].id]
+      );
     }
   }
 

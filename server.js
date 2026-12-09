@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { getPool, initDatabase, hashPassword, verifyPassword } from './db.js';
+import { getPool, initDatabase, hashPassword, verifyPassword, checkDatabaseConnection } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,8 +15,48 @@ const app = express();
 const PORT = process.env.API_PORT || 5000;
 const SENDER_EMAIL = 'anunaybrini301@gmail.com';
 
+app.disable('x-powered-by');
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+
+// Security headers & anti-scraping protection
+const rateLimitStore = new Map();
+function createRateLimiter(windowMs, maxRequests, keyPrefix) {
+  return (req, res, next) => {
+    const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').toString().split(',')[0].trim();
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    const entry = rateLimitStore.get(key);
+    if (!entry || now > entry.resetAt) {
+      rateLimitStore.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > maxRequests) {
+      return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    }
+    return next();
+  };
+}
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  if (req.path.startsWith('/api')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cache-Control', 'no-store');
+    const ua = String(req.headers['user-agent'] || '').toLowerCase();
+    if (/scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|bytespider|gptbot|claudebot|ccbot/.test(ua)) {
+      return res.status(403).json({ error: 'Automated scraping is not permitted.' });
+    }
+  }
+  next();
+});
+
+app.use('/api/auth/login', createRateLimiter(15 * 60 * 1000, 15, 'login'));
+app.use('/api', createRateLimiter(60 * 1000, 200, 'api'));
 
 // Mappers (never expose password!)
 const mapOrg = (r) => ({
@@ -61,6 +101,7 @@ const mapFest = (r) => ({
   startDate: r.start_date,
   endDate: r.end_date,
   venue: r.venue,
+  banner: r.banner || '',
   status: r.status,
   createdAt: r.created_at
 });
@@ -886,6 +927,15 @@ app.get('/api/media/banner', async (req, res) => {
   }
 });
 
+app.get('/api/health', async (req, res) => {
+  try {
+    await checkDatabaseConnection();
+    res.json({ ok: true, database: 'connected' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Bootstrap (Role-isolated!)
 app.get('/api/bootstrap', async (req, res) => {
   try {
@@ -970,11 +1020,32 @@ app.get('/api/bootstrap', async (req, res) => {
       }
     }
 
+    const publicOrganizations = req.user
+      ? orgs.map(mapOrg)
+      : orgs.map((o) => {
+          const mapped = mapOrg(o);
+          return {
+            id: mapped.id,
+            name: mapped.name,
+            slug: mapped.slug,
+            orgType: mapped.orgType,
+            institutionName: mapped.institutionName,
+            description: mapped.description,
+            logo: mapped.logo,
+            status: mapped.status,
+            features: mapped.features
+          };
+        });
+
+    const visibleEvents = req.user
+      ? mappedEvents
+      : mappedEvents.filter((e) => e.visibility !== 'private' && e.status !== 'draft');
+
     res.json({
-      organizations: orgs.map(mapOrg),
+      organizations: publicOrganizations,
       categories: mappedCategories,
       fests: allFests.map(mapFest),
-      events: mappedEvents,
+      events: visibleEvents,
       users,
       bookings,
       certificateRequests,
@@ -986,50 +1057,6 @@ app.get('/api/bootstrap', async (req, res) => {
   } catch (err) {
     console.error('Bootstrap error:', err);
     res.status(500).json({ error: 'Database query failed' });
-  }
-});
-
-// Easy Login: genuine active accounts only, NEVER exposes passwords
-app.get('/api/auth/easy-login-accounts', async (req, res) => {
-  try {
-    const db = await getPool();
-    const isProd = process.env.NODE_ENV === 'production';
-    const [rows] = await db.query(`
-      SELECT u.id, u.name, u.username, u.email, u.role, u.organization_id, o.name AS organization_name
-      FROM users u
-      LEFT JOIN organizations o ON o.id = u.organization_id
-      WHERE u.status = 'active'
-      ORDER BY FIELD(u.role, 'super_admin', 'org_admin', 'fest_coordinator', 'coordinator', 'participant'), u.id DESC
-    `);
-
-    const [assigns] = await db.query(`
-      SELECT ca.user_id, f.name AS fest_name, e.name AS event_name
-      FROM coordinator_assignments ca
-      LEFT JOIN fests f ON f.id = ca.fest_id
-      LEFT JOIN events e ON e.id = ca.event_id
-    `);
-
-    const accounts = rows
-      .filter((r) => !(isProd && r.role === 'super_admin' && (!req.user || req.user.role !== 'super_admin')))
-      .map((r) => {
-        const userAssigns = assigns.filter((a) => a.user_id === r.id);
-        const festNames = [...new Set(userAssigns.map((a) => a.fest_name).filter(Boolean))];
-        const eventNames = [...new Set(userAssigns.map((a) => a.event_name).filter(Boolean))];
-        return {
-          id: r.id,
-          name: r.name,
-          username: r.username,
-          email: r.email,
-          role: r.role,
-          organizationName: r.organization_name || null,
-          assignedFests: festNames,
-          assignedEvents: eventNames
-        };
-      });
-
-    res.json({ accounts });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
   }
 });
 
@@ -1328,12 +1355,12 @@ app.patch('/api/users/:id/role', requireRole(['super_admin']), async (req, res) 
 app.post('/api/fests', requireRole(['super_admin', 'org_admin']), async (req, res) => {
   try {
     const orgId = req.user.role === 'org_admin' ? req.user.organizationId : (req.body.organizationId || 1);
-    const { name, description, startDate, endDate, venue, status, coordinatorIds } = req.body;
+    const { name, description, startDate, endDate, venue, banner, status, coordinatorIds } = req.body;
     const db = await getPool();
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const [result] = await db.query(
-      'INSERT INTO fests (organization_id, name, slug, description, start_date, end_date, venue, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [orgId, name, slug, description || '', startDate || '', endDate || '', venue || '', status || 'upcoming']
+      'INSERT INTO fests (organization_id, name, slug, description, start_date, end_date, venue, banner, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [orgId, name, slug, description || '', startDate || '', endDate || '', venue || '', banner || '', status || 'upcoming']
     );
     const festId = result.insertId;
 
@@ -1368,12 +1395,12 @@ app.patch('/api/fests/:id', requireRole(['super_admin', 'org_admin']), async (re
       return res.status(403).json({ error: 'Forbidden' });
     }
 
-    const { name, description, startDate, endDate, venue, status, coordinatorIds } = req.body || {};
+    const { name, description, startDate, endDate, venue, banner, status, coordinatorIds } = req.body || {};
     const finalName = name !== undefined ? String(name).trim() : existing.name;
     const slug = finalName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
     await db.query(
-      'UPDATE fests SET name = ?, slug = ?, description = ?, start_date = ?, end_date = ?, venue = ?, status = ? WHERE id = ?',
+      'UPDATE fests SET name = ?, slug = ?, description = ?, start_date = ?, end_date = ?, venue = ?, banner = ?, status = ? WHERE id = ?',
       [
         finalName,
         slug,
@@ -1381,6 +1408,7 @@ app.patch('/api/fests/:id', requireRole(['super_admin', 'org_admin']), async (re
         startDate !== undefined ? startDate : existing.start_date,
         endDate !== undefined ? endDate : existing.end_date,
         venue !== undefined ? venue : existing.venue,
+        banner !== undefined ? banner : (existing.banner || ''),
         status !== undefined ? status : existing.status,
         req.params.id
       ]
@@ -2397,13 +2425,21 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-initDatabase()
-  .then(() => {
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`EVENTRA Express + MySQL API running on http://127.0.0.1:${PORT}`);
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isMainModule && !process.env.VERCEL) {
+  initDatabase()
+    .then(() => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`EVENTRA Express + MySQL API running on http://127.0.0.1:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to initialize MySQL database:', err);
+      process.exit(1);
     });
-  })
-  .catch((err) => {
-    console.error('Failed to initialize MySQL database:', err);
-    process.exit(1);
-  });
+}
+
+export default app;

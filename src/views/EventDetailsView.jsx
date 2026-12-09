@@ -20,9 +20,10 @@ import QrCodeViewer from '../components/common/QrCodeViewer';
 import { resolveBannerUrl, getFallbackBannerUrl } from '../utils/media';
 
 export default function EventDetailsView() {
-  const { events, organizations, route, navigateTo, bookEvent, senderEmail } = useApp();
+  const { events, fests, organizations, route, navigateTo, bookEvent, senderEmail } = useApp();
   const eventId = Number(route.param);
   const event = events.find((e) => e.id === eventId) || events[0];
+  const parentFest = event?.festId ? (fests || []).find((f) => Number(f.id) === Number(event.festId)) : null;
   const org = organizations.find((o) => o.id === event?.organizationId) || organizations[0];
 
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
@@ -90,14 +91,28 @@ export default function EventDetailsView() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 animate-fade-in">
-      {/* Back to Explore */}
-      <button
-        onClick={() => navigateTo('explore')}
-        className="inline-flex items-center gap-2 text-xs font-bold text-stone-500 hover:text-[#7C2B3F] transition-colors cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Back to Events Directory</span>
-      </button>
+      {/* Breadcrumb & Back to Explore */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          onClick={() => navigateTo(parentFest ? 'explore' : 'explore', parentFest ? `fest:${parentFest.id}` : '')}
+          className="inline-flex items-center gap-2 text-xs font-bold text-stone-500 hover:text-[#7C2B3F] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{parentFest ? `Back to ${parentFest.name}` : 'Back to Events Directory'}</span>
+        </button>
+
+        {parentFest && (
+          <nav className="flex items-center gap-1.5 text-xs font-semibold text-stone-500">
+            <button onClick={() => navigateTo('home')} className="hover:text-[#7C2B3F] cursor-pointer">Home</button>
+            <span>/</span>
+            <button onClick={() => navigateTo('explore', `fest:${parentFest.id}`)} className="text-[#7C2B3F] font-bold hover:underline cursor-pointer">
+              {parentFest.name}
+            </button>
+            <span>/</span>
+            <span className="text-stone-900 font-bold">{event.name}</span>
+          </nav>
+        )}
+      </div>
 
       {/* Main Event Card */}
       <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden">

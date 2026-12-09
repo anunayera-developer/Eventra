@@ -174,7 +174,7 @@ export default function OrgAdminDashboard() {
   };
 
   // New Fest State
-  const [newFest, setNewFest] = useState({ name: '', startDate: '', endDate: '', venue: '', description: '', status: 'upcoming', coordinatorIds: [] });
+  const [newFest, setNewFest] = useState({ name: '', startDate: '', endDate: '', venue: '', banner: '', description: '', status: 'upcoming', coordinatorIds: [] });
   const [editingFest, setEditingFest] = useState(null);
 
   const openEditFest = (fest) => {
@@ -187,6 +187,7 @@ export default function OrgAdminDashboard() {
       startDate: fest.startDate || '',
       endDate: fest.endDate || '',
       venue: fest.venue || '',
+      banner: fest.banner || '',
       description: fest.description || '',
       status: fest.status || 'upcoming',
       coordinatorIds: assignedCoordIds
@@ -1244,6 +1245,33 @@ export default function OrgAdminDashboard() {
                   />
                 </div>
 
+                <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-stone-700 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#7C2B3F]" /> Fest Main Thumbnail / Banner
+                    </span>
+                    <label className="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold cursor-pointer inline-flex items-center gap-1.5 hover:bg-stone-100">
+                      <Upload className="w-3 h-3" /> Upload Image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(e.target.files?.[0], (url) => setNewFest((p) => ({ ...p, banner: url })))}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={newFest.banner}
+                    onChange={(e) => setNewFest({ ...newFest, banner: e.target.value })}
+                    placeholder="Or paste fest thumbnail URL (https://...)"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
+                  />
+                  {newFest.banner && (
+                    <img src={newFest.banner} alt="Fest Thumbnail Preview" className="w-full h-28 object-cover rounded-xl border border-stone-200" />
+                  )}
+                </div>
+
                 <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-stone-700">Assign Fest Coordinators</span>
@@ -1378,6 +1406,33 @@ export default function OrgAdminDashboard() {
                     onChange={(e) => setEditingFest({ ...editingFest, venue: e.target.value })}
                     className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
                   />
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-stone-700 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#7C2B3F]" /> Fest Main Thumbnail / Banner
+                    </span>
+                    <label className="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 font-bold cursor-pointer inline-flex items-center gap-1.5 hover:bg-stone-100">
+                      <Upload className="w-3 h-3" /> Upload Image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(e.target.files?.[0], (url) => setEditingFest((p) => ({ ...p, banner: url })))}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={editingFest.banner || ''}
+                    onChange={(e) => setEditingFest({ ...editingFest, banner: e.target.value })}
+                    placeholder="Or paste fest thumbnail URL (https://...)"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
+                  />
+                  {editingFest.banner && (
+                    <img src={editingFest.banner} alt="Fest Thumbnail Preview" className="w-full h-28 object-cover rounded-xl border border-stone-200" />
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-stone-700 mb-1">Description</label>
