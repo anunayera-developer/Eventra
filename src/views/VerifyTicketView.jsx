@@ -13,6 +13,24 @@ export default function VerifyTicketView() {
   const performVerify = async (rawInput) => {
     const term = (rawInput || searchRef).trim();
     if (!term) return;
+
+    // Auto-detect Certificate QR / ID and route directly to Certificate Verification
+    const upper = term.toUpperCase();
+    if (
+      upper.startsWith('CERT-') ||
+      upper.startsWith('EVENTRA_CERT:') ||
+      upper.startsWith('EVENTRA-CERT|') ||
+      /verify-cert\//i.test(term)
+    ) {
+      let certCode = term;
+      const urlMatch = term.match(/verify-cert\/([^/?#\s]+)/i);
+      if (urlMatch) certCode = decodeURIComponent(urlMatch[1]);
+      else if (upper.startsWith('EVENTRA_CERT:')) certCode = term.slice('EVENTRA_CERT:'.length).trim();
+      else if (upper.startsWith('EVENTRA-CERT|')) certCode = (term.split('|')[1] || '').trim();
+      navigateTo('verify-cert', certCode);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch(`/api/public/verify-pass?q=${encodeURIComponent(term)}`);
@@ -20,6 +38,15 @@ export default function VerifyTicketView() {
         const data = await res.json();
         setSearchedBooking(data.booking || null);
       } else {
+        // Fallback: check if it matches an issued certificate
+        const certRes = await fetch(`/api/public/verify-certificate?code=${encodeURIComponent(term)}`);
+        if (certRes.ok) {
+          const certData = await certRes.json();
+          if (certData.certificate?.certificateNumber) {
+            navigateTo('verify-cert', certData.certificate.certificateNumber);
+            return;
+          }
+        }
         setSearchedBooking(null);
       }
     } catch {
@@ -42,6 +69,23 @@ export default function VerifyTicketView() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-12 space-y-8 animate-fade-in">
+      <div className="flex justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigateTo('verify-pass')}
+          className="px-4 py-2 rounded-xl bg-[#7C2B3F] text-white text-xs font-bold shadow-sm cursor-pointer"
+        >
+          Verify Event Pass
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateTo('verify-cert')}
+          className="px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 text-xs font-bold shadow-sm cursor-pointer"
+        >
+          Verify Certificate
+        </button>
+      </div>
+
       <div className="text-center max-w-xl mx-auto">
         <div className="w-12 h-12 rounded-2xl bg-[#7C2B3F] text-white flex items-center justify-center mx-auto mb-3 shadow-md shadow-[#7C2B3F]/20">
           <ShieldCheck className="w-6 h-6" />

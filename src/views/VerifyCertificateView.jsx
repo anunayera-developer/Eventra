@@ -44,7 +44,7 @@ function extractCertificateCode(rawInput) {
 }
 
 export default function VerifyCertificateView() {
-  const { route } = useApp();
+  const { route, navigateTo } = useApp();
   const certNumberFromParam = route.param;
 
   const [searchCode, setSearchCode] = useState(certNumberFromParam || '');
@@ -109,6 +109,23 @@ export default function VerifyCertificateView() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-8 animate-fade-in">
+      <div className="flex justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigateTo('verify-pass')}
+          className="px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 text-xs font-bold shadow-sm cursor-pointer"
+        >
+          Verify Event Pass
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateTo('verify-cert')}
+          className="px-4 py-2 rounded-xl bg-[#7C2B3F] text-white text-xs font-bold shadow-sm cursor-pointer"
+        >
+          Verify Certificate
+        </button>
+      </div>
+
       <div className="text-center max-w-xl mx-auto">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold mb-3">
           <Award className="w-4 h-4 text-amber-700" />
