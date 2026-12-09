@@ -358,10 +358,6 @@ export default function EventDetailsView() {
                   </div>
                 )}
 
-                <div className="p-3 rounded-xl bg-[#F7EBEF] text-[#5B1C2E] text-xs">
-                  <strong>Direct Emailing:</strong> No account required. Your pass will be emailed from <strong>{senderEmail}</strong> directly to your inbox.
-                </div>
-
                 <button
                   type="submit"
                   className="w-full py-3 px-4 rounded-xl bg-[#7C2B3F] hover:bg-[#5B1C2E] text-white font-bold text-sm shadow-md transition-all cursor-pointer"

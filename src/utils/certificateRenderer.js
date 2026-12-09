@@ -364,7 +364,8 @@ export async function renderCertificateToCanvas(cert, templateOverride = null, o
 
   // QR Verification Seal (Center)
   const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, `EVENTRA_CERT:${cert.certificateNumber}`, {
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://eventra-alpha-nine.vercel.app';
+  await QRCode.toCanvas(qrCanvas, `${origin}/#/verify-cert/${cert.certificateNumber}`, {
     width: 140,
     margin: 1,
     color: { dark: primaryColor, light: '#FFFFFF' }

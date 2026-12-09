@@ -44,7 +44,7 @@ export default function QrScannerBox({ onScanSuccess }) {
 
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const code = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: 'dontInvert'
+      inversionAttempts: 'attemptBoth'
     });
 
     if (code && code.data) {
@@ -147,7 +147,7 @@ export default function QrScannerBox({ onScanSuccess }) {
           className="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
         >
           <Upload className="w-4 h-4 text-[#7C2B3F]" />
-          <span>Scan Pass / QR Image</span>
+          <span>Scan QR / Image</span>
         </button>
 
         <input

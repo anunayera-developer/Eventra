@@ -518,9 +518,9 @@ async function runDatabaseInit() {
       host VARCHAR(255) DEFAULT 'smtp.gmail.com',
       port INT DEFAULT 587,
       secure BOOLEAN DEFAULT FALSE,
-      username VARCHAR(255) DEFAULT 'anunaybrini301@gmail.com',
+      username VARCHAR(255) DEFAULT '',
       password VARCHAR(255) NULL,
-      from_email VARCHAR(255) DEFAULT 'anunaybrini301@gmail.com',
+      from_email VARCHAR(255) DEFAULT '',
       from_name VARCHAR(255) DEFAULT 'EVENTRA',
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )

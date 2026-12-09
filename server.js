@@ -13,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.API_PORT || 5000;
-const SENDER_EMAIL = 'anunaybrini301@gmail.com';
+const SENDER_EMAIL = process.env.MAIL_FROM_ADDRESS || process.env.MAIL_USERNAME || 'noreply@eventra.app';
 
 app.disable('x-powered-by');
 app.use(cors());
@@ -618,7 +618,11 @@ async function generateCertificatePdfBuffer(cert) {
 
   // Bottom Center: QR Verification Seal (aligned with cx)
   try {
-    const qrPayload = `EVENTRA_CERT:${certNumber}`;
+    const baseUrl = (
+      process.env.PUBLIC_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://eventra-alpha-nine.vercel.app')
+    ).replace(/\/$/, '');
+    const qrPayload = `${baseUrl}/#/verify-cert/${certNumber}`;
     const qrDataUrl = await QRCode.toDataURL(qrPayload, {
       width: 140,
       margin: 1,
@@ -1171,15 +1175,38 @@ app.get('/api/public/verify-pass', async (req, res) => {
 
 app.get('/api/public/verify-certificate', async (req, res) => {
   try {
-    const code = (req.query.code || '').toString().trim();
-    if (!code) return res.status(400).json({ error: 'Certificate number required' });
+    const rawCode = (req.query.code || '').toString().trim();
+    if (!rawCode) return res.status(400).json({ error: 'Certificate number required' });
+
+    let code = rawCode;
+    const urlMatch = rawCode.match(/verify-cert\/([^/?#\s]+)/i);
+    if (urlMatch) {
+      code = decodeURIComponent(urlMatch[1]);
+    } else if (rawCode.toUpperCase().startsWith('EVENTRA_CERT:')) {
+      code = rawCode.slice('EVENTRA_CERT:'.length).trim();
+    } else if (rawCode.toUpperCase().startsWith('EVENTRA-CERT|')) {
+      code = (rawCode.split('|')[1] || '').trim();
+    }
+
     const db = await getPool();
     const [rows] = await db.query(
-      "SELECT * FROM certificates WHERE LOWER(certificate_number) = LOWER(?) AND status IN ('issued', 'sent') LIMIT 1",
+      'SELECT * FROM certificates WHERE LOWER(certificate_number) = LOWER(?) LIMIT 1',
       [code]
     );
-    if (!rows.length) return res.status(404).json({ certificate: null });
-    res.json({ certificate: mapCert(rows[0]) });
+    if (!rows.length) return res.status(404).json({ genuine: false, certificate: null });
+
+    const cert = mapCert(rows[0]);
+    if (!['issued', 'sent', 'revoked'].includes(cert.status)) {
+      return res.status(404).json({ genuine: false, certificate: null });
+    }
+
+    const { recipientEmail, ...safeCert } = cert;
+    const isRevoked = cert.status === 'revoked';
+    res.json({
+      genuine: !isRevoked,
+      revoked: isRevoked,
+      certificate: safeCert
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2321,9 +2348,9 @@ app.post('/api/admin/smtp', requireRole(['super_admin']), async (req, res) => {
     const finalHost = (host || prev.host || 'smtp.gmail.com').trim();
     const finalPort = Number(port || prev.port || 587);
     const finalSecure = secure !== undefined ? Boolean(secure) : Boolean(prev.secure);
-    const finalUser = (username || prev.username || 'anunaybrini301@gmail.com').trim();
+    const finalUser = (username || prev.username || process.env.MAIL_USERNAME || '').trim();
     const finalPass = password && String(password).trim() ? String(password).trim() : (prev.password || null);
-    const finalFromEmail = (fromEmail || prev.from_email || finalUser || 'anunaybrini301@gmail.com').trim();
+    const finalFromEmail = (fromEmail || prev.from_email || finalUser || process.env.MAIL_FROM_ADDRESS || '').trim();
     const finalFromName = (fromName || prev.from_name || 'EVENTRA').trim();
 
     await db.query(

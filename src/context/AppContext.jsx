@@ -5,7 +5,7 @@ const AppContext = createContext();
 const USER_SESSION_KEY = 'eventra_staff_user';
 const TOKEN_SESSION_KEY = 'eventra_session_token';
 const REMEMBERED_ACCOUNTS_KEY = 'eventra_remembered_accounts';
-const SENDER_EMAIL = 'anunaybrini301@gmail.com';
+const SENDER_EMAIL = 'noreply@eventra.app';
 
 export function AppProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(() => {
@@ -231,7 +231,7 @@ export function AppProvider({ children }) {
     if (res.ok && result.booking) {
       await refreshFromDatabase();
       triggerCelebration();
-      showToast(`Pass confirmed! Direct email sent from ${SENDER_EMAIL} to ${bookingData.attendeeEmail}.`);
+      showToast(`Pass confirmed! Your pass has been sent to ${bookingData.attendeeEmail}.`);
       return result.booking;
     }
     showToast(result.error || 'Failed to create booking.', 'error');

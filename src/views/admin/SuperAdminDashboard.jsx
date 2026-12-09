@@ -48,12 +48,12 @@ export default function SuperAdminDashboard() {
     host: 'smtp.gmail.com',
     port: 587,
     secure: false,
-    username: 'anunaybrini301@gmail.com',
-    fromEmail: 'anunaybrini301@gmail.com',
+    username: '',
+    fromEmail: '',
     fromName: 'EVENTRA'
   });
   const [smtpPassword, setSmtpPassword] = useState('');
-  const [smtpTestEmail, setSmtpTestEmail] = useState(currentUser?.email || 'anunaybrini301@gmail.com');
+  const [smtpTestEmail, setSmtpTestEmail] = useState(currentUser?.email || '');
   const [smtpSaving, setSmtpSaving] = useState(false);
   const [smtpTesting, setSmtpTesting] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
@@ -570,7 +570,7 @@ export default function SuperAdminDashboard() {
                       value={smtpConfig.username}
                       onChange={(e) => setSmtpConfig({ ...smtpConfig, username: e.target.value })}
                       className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
-                      placeholder="anunaybrini301@gmail.com"
+                      placeholder="mailer@yourdomain.com"
                       required
                     />
                   </div>
@@ -581,7 +581,7 @@ export default function SuperAdminDashboard() {
                       value={smtpConfig.fromEmail}
                       onChange={(e) => setSmtpConfig({ ...smtpConfig, fromEmail: e.target.value })}
                       className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
-                      placeholder="anunaybrini301@gmail.com"
+                      placeholder="noreply@yourdomain.com"
                       required
                     />
                   </div>
@@ -642,7 +642,7 @@ export default function SuperAdminDashboard() {
                 <div>
                   <h3 className="text-base font-bold text-stone-900">Email Dispatch Log</h3>
                   <p className="text-xs text-stone-500">
-                    Real SMTP delivery tracking from <strong>{smtpConfig.fromEmail || 'anunaybrini301@gmail.com'}</strong>
+                    Real SMTP delivery tracking from <strong>{smtpConfig.fromEmail || 'configured sender'}</strong>
                   </p>
                 </div>
                 <div className="space-y-3">
