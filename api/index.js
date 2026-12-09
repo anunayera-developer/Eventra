@@ -10,7 +10,6 @@ export default async function handler(req, res) {
     return res.status(500).json({
       error: 'Database connection failed',
       code: err.code || 'DB_INIT_ERROR',
-      details: err.message,
     });
   }
 }

@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { getPool, initDatabase, hashPassword, verifyPassword, checkDatabaseConnection, getDatabaseDiagnostics } from './db.js';
+import { getPool, initDatabase, hashPassword, verifyPassword, checkDatabaseConnection } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,17 +57,6 @@ app.use((req, res, next) => {
 
 app.use('/api/auth/login', createRateLimiter(15 * 60 * 1000, 15, 'login'));
 app.use('/api', createRateLimiter(60 * 1000, 200, 'api'));
-
-// Safe health check endpoint (never exposes credentials)
-app.get('/api/health', async (req, res) => {
-  try {
-    await checkDatabaseConnection();
-    const diag = getDatabaseDiagnostics();
-    res.json({ ok: true, database: diag.database, source: diag.source, ssl: diag.ssl });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err.code || 'DB_ERROR', message: err.message });
-  }
-});
 
 // Mappers (never expose password!)
 const mapOrg = (r) => ({
@@ -943,7 +932,8 @@ app.get('/api/health', async (req, res) => {
     await checkDatabaseConnection();
     res.json({ ok: true, database: 'connected' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    console.error('Health check failed:', err.code || err.message);
+    res.status(503).json({ ok: false, database: 'unavailable' });
   }
 });
 

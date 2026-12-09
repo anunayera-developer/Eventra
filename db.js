@@ -22,15 +22,18 @@ function isProductionEnv() {
   return Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
 }
 
-function isLocalOrPrivateHost(host) {
+function isLocalHost(host) {
   if (!host) return true;
   const h = String(host).trim().toLowerCase();
-  return (
-    h === '127.0.0.1' ||
-    h === 'localhost' ||
-    h === '::1' ||
-    h.endsWith('.railway.internal')
-  );
+  return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+}
+
+function parseEnvBoolean(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  const normalized = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+  if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+  return undefined;
 }
 
 function safeDecodeComponent(value) {
@@ -49,9 +52,10 @@ function parseConnectionUrl(rawUrl) {
   try {
     const parsed = new URL(trimmed);
     if (!parsed.hostname) return null;
+    const isTiDb = parsed.hostname.toLowerCase().endsWith('.tidbcloud.com');
     return {
       host: parsed.hostname,
-      port: parsed.port ? Number(parsed.port) : 3306,
+      port: parsed.port ? Number(parsed.port) : (isTiDb ? 4000 : 3306),
       user: safeDecodeComponent(parsed.username) || undefined,
       password: parsed.password !== undefined ? safeDecodeComponent(parsed.password) : undefined,
       database: parsed.pathname ? safeDecodeComponent(parsed.pathname.replace(/^\//, '')) || undefined : undefined,
@@ -82,12 +86,12 @@ function resolveSslCa(host) {
   const bundledCaPath = path.join(__dirname, 'isrgrootx1.pem');
   if (
     fs.existsSync(bundledCaPath) &&
-    (process.env.DB_SSL === 'true' || host.endsWith('.tidbcloud.com'))
+    (parseEnvBoolean(process.env.DB_SSL) === true || host.toLowerCase().endsWith('.tidbcloud.com'))
   ) {
     return [...tls.rootCertificates, fs.readFileSync(bundledCaPath, 'utf8')];
   }
 
-  return undefined;
+  return [...tls.rootCertificates];
 }
 
 function buildDbSettings() {
@@ -101,47 +105,40 @@ function buildDbSettings() {
   let sslParam;
   let hasExplicitDb = false;
 
-  // 1. Explicit DB_* variables (never mix host from one source and user from another)
+  // 1. Explicit DB_* variables (only selected as a complete set so credentials never mix across sources)
   const explicitDbHost = (process.env.DB_HOST || '').trim();
-  if (explicitDbHost && !(isProd && isLocalOrPrivateHost(explicitDbHost))) {
+  const explicitDbUser = (process.env.DB_USER || process.env.DB_USERNAME || '').trim();
+  const explicitDbPassword = process.env.DB_PASSWORD;
+  const hasCompleteExplicitDb =
+    Boolean(explicitDbHost) &&
+    Boolean(explicitDbUser) &&
+    explicitDbPassword !== undefined &&
+    explicitDbPassword !== '';
+
+  if (hasCompleteExplicitDb && !(isProd && isLocalHost(explicitDbHost))) {
     source = 'DB_*';
     host = explicitDbHost;
-    port = Number(process.env.DB_PORT || 3306);
-    user = (process.env.DB_USER || process.env.DB_USERNAME || '').trim() || undefined;
-    password = process.env.DB_PASSWORD;
+    const isTiDb = host.toLowerCase().endsWith('.tidbcloud.com');
+    port = Number(process.env.DB_PORT || (isTiDb ? 4000 : 3306));
+    user = explicitDbUser;
+    password = explicitDbPassword;
     dbName = (process.env.DB_NAME || process.env.DB_DATABASE || '').trim() || 'eventra_platform';
     hasExplicitDb = Boolean(process.env.DB_NAME || process.env.DB_DATABASE);
   }
 
-  // 2. Explicit Railway MYSQL* variables (skip *.railway.internal in Vercel/external prod)
-  if (!source) {
-    const railwayHost = (process.env.MYSQLHOST || '').trim();
-    if (railwayHost && !(isProd && isLocalOrPrivateHost(railwayHost))) {
-      source = 'MYSQL*';
-      host = railwayHost;
-      port = Number(process.env.MYSQLPORT || 3306);
-      user = (process.env.MYSQLUSER || '').trim() || undefined;
-      password = process.env.MYSQLPASSWORD;
-      dbName = (process.env.MYSQLDATABASE || process.env.DB_NAME || process.env.DB_DATABASE || '').trim() || 'eventra_platform';
-      hasExplicitDb = Boolean(process.env.MYSQLDATABASE || process.env.DB_NAME || process.env.DB_DATABASE);
-    }
-  }
-
-  // 3. Connection URLs in strict precedence: MYSQL_PUBLIC_URL -> MYSQL_URL -> DATABASE_URL -> DB_URL
+  // 2. Connection URL (DATABASE_URL -> DB_URL)
   if (!source) {
     const urlCandidates = [
-      ['MYSQL_PUBLIC_URL', process.env.MYSQL_PUBLIC_URL],
-      ['MYSQL_URL', process.env.MYSQL_URL],
       ['DATABASE_URL', process.env.DATABASE_URL],
       ['DB_URL', process.env.DB_URL],
     ];
     for (const [candidateName, candidateVal] of urlCandidates) {
       const parsed = parseConnectionUrl(candidateVal);
       if (!parsed) continue;
-      if (isProd && isLocalOrPrivateHost(parsed.host)) continue;
+      if (isProd && isLocalHost(parsed.host)) continue;
       source = candidateName;
       host = parsed.host;
-      port = parsed.port || 3306;
+      port = parsed.port;
       user = parsed.user;
       password = parsed.password;
       dbName = (process.env.DB_NAME || process.env.DB_DATABASE || parsed.database || 'eventra_platform').trim();
@@ -151,18 +148,18 @@ function buildDbSettings() {
     }
   }
 
-  // 4. Local development fallback ONLY (never in production / Vercel)
+  // 3. Local development fallback ONLY (never in production / Vercel)
   if (!source) {
     if (isProd) {
       throw new Error(
-        'Database configuration missing or unreachable in production. Set DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME or MYSQL_PUBLIC_URL/DATABASE_URL (localhost and *.railway.internal cannot be reached from Vercel).'
+        'Production database configuration is missing or incomplete. Set DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL (or DATABASE_URL) for TiDB Cloud.'
       );
     }
     source = 'local-dev';
     host = explicitDbHost || '127.0.0.1';
     port = Number(process.env.DB_PORT || 3306);
-    user = (process.env.DB_USER || process.env.DB_USERNAME || 'root').trim();
-    password = process.env.DB_PASSWORD ?? 'root';
+    user = explicitDbUser || 'root';
+    password = explicitDbPassword ?? 'root';
     dbName = (process.env.DB_NAME || process.env.DB_DATABASE || 'eventra_platform').trim();
     hasExplicitDb = Boolean(process.env.DB_NAME || process.env.DB_DATABASE);
   }
@@ -173,16 +170,17 @@ function buildDbSettings() {
     );
   }
 
-  const hostRequiresSsl = SSL_REQUIRED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  const hostRequiresSsl = SSL_REQUIRED_HOST_SUFFIXES.some((suffix) => host.toLowerCase().endsWith(suffix));
+  const explicitSsl = parseEnvBoolean(process.env.DB_SSL);
   const sslUrlEnabled =
-    Boolean(sslParam) && sslParam.toLowerCase() !== 'disabled' && sslParam !== 'false';
+    Boolean(sslParam) && !['disabled', 'false', '0'].includes(sslParam.toLowerCase());
   const useSsl =
-    process.env.DB_SSL !== 'false' &&
-    (process.env.DB_SSL === 'true' ||
-      Boolean(process.env.DB_SSL_CA) ||
-      Boolean(process.env.DB_SSL_CA_PATH) ||
-      sslUrlEnabled ||
-      hostRequiresSsl);
+    hostRequiresSsl ||
+    (explicitSsl !== false &&
+      (explicitSsl === true ||
+        Boolean(process.env.DB_SSL_CA) ||
+        Boolean(process.env.DB_SSL_CA_PATH) ||
+        sslUrlEnabled));
 
   const config = {
     host,
@@ -195,10 +193,10 @@ function buildDbSettings() {
   };
 
   if (useSsl) {
-    const ca = resolveSslCa(host);
     config.ssl = {
-      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
-      ...(ca ? { ca } : {}),
+      minVersion: 'TLSv1.2',
+      rejectUnauthorized: true,
+      ca: resolveSslCa(host),
     };
   }
 

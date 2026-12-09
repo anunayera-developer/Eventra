@@ -501,103 +501,103 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 3. FESTS & FESTIVALS SHOWCASE (FEST -> EVENTS PATH) */}
-      {(fests || []).length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Multi-Event Festivals</span>
+        {/* 3. FESTS & FESTIVALS SHOWCASE (FEST -> EVENTS PATH) */}
+        {(fests || []).length > 0 && (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <Reveal className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Multi-Event Festivals</span>
+                </div>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-stone-900 font-display">
+                  Campus Fests &amp; Lineups
+                </h2>
               </div>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-stone-900 font-display">
-                Campus Fests &amp; Lineups
-              </h2>
-            </div>
-            <button
-              onClick={() => navigateTo('explore')}
-              className="text-xs font-bold text-[#7C2B3F] hover:text-[#5B1C2E] flex items-center gap-1.5 cursor-pointer bg-white px-4 py-2.5 rounded-xl border border-stone-200 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
-            >
-              <span>Browse All Events</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </Reveal>
+              <button
+                onClick={() => navigateTo('explore')}
+                className="text-xs font-bold text-[#7C2B3F] hover:text-[#5B1C2E] flex items-center gap-1.5 cursor-pointer bg-white px-4 py-2.5 rounded-xl border border-stone-200 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+              >
+                <span>Browse All Events</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </Reveal>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {(fests || []).map((fest, idx) => {
-              const festEvents = publicEvents.filter((ev) => Number(ev.festId) === Number(fest.id));
-              return (
-                <Reveal key={fest.id} delay={idx * 100}>
-                  <TiltCard className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-2xl transition-shadow duration-300 overflow-hidden flex flex-col h-full">
-                    <div
-                      onClick={() => navigateTo('explore', `fest:${fest.id}`)}
-                      className="relative h-44 overflow-hidden bg-stone-900 cursor-pointer group"
-                    >
-                      <img
-                        src={fest.banner || festEvents[0]?.banner || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1000&q=80'}
-                        alt={fest.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-                      <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
-                        <span className="px-3 py-1 rounded-full bg-white/95 text-[10px] font-bold uppercase tracking-wider text-stone-800 shadow-sm">
-                          {fest.status || 'upcoming'}
-                        </span>
-                        <span className="px-3 py-1 rounded-full bg-[#7C2B3F] text-white text-[10px] font-bold shadow-sm">
-                          {festEvents.length} Event{festEvents.length === 1 ? '' : 's'}
-                        </span>
-                      </div>
-                      <div className="absolute bottom-3.5 left-4 right-4 text-white">
-                        <h3 className="text-lg font-extrabold font-display line-clamp-1">{fest.name}</h3>
-                        <p className="text-[11px] text-white/80">
-                          {fest.startDate || 'TBD'} – {fest.endDate || 'TBD'} {fest.venue ? `• ${fest.venue}` : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                      {fest.description && (
-                        <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{fest.description}</p>
-                      )}
-
-                      <div className="space-y-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
-                          {fest.name} &rarr; Events
-                        </span>
-                        {festEvents.length > 0 ? (
-                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                            {festEvents.map((ev) => (
-                              <button
-                                key={ev.id}
-                                onClick={() => navigateTo('event', ev.id.toString())}
-                                className="w-full px-3 py-2 rounded-xl bg-stone-50 hover:bg-[#F7EBEF] border border-stone-200/80 hover:border-[#7C2B3F]/30 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group"
-                              >
-                                <div className="min-w-0">
-                                  <span className="text-xs font-bold text-stone-800 group-hover:text-[#7C2B3F] block truncate">
-                                    {ev.name}
-                                  </span>
-                                  <span className="text-[10px] text-stone-500 block">
-                                    {ev.date} &bull; {ev.eventType === 'free' ? 'Free' : `Rs. ${ev.ticketPrice}`}
-                                  </span>
-                                </div>
-                                <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#7C2B3F] group-hover:translate-x-0.5 transition-all shrink-0" />
-                              </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-stone-400 italic">Events for this fest will be announced soon.</p>
-                        )}
-                      </div>
-
-                      <button
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+              {(fests || []).map((fest, idx) => {
+                const festEvents = publicEvents.filter((ev) => Number(ev.festId) === Number(fest.id));
+                return (
+                  <Reveal key={fest.id} delay={idx * 100}>
+                    <TiltCard className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-2xl transition-shadow duration-300 overflow-hidden flex flex-col h-full">
+                      <div
                         onClick={() => navigateTo('explore', `fest:${fest.id}`)}
-                        className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-[#7C2B3F] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                        className="relative h-44 overflow-hidden bg-stone-900 cursor-pointer group"
                       >
-                        <span>Explore {fest.name}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </TiltCard>
+                        <img
+                          src={fest.banner || festEvents[0]?.banner || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1000&q=80'}
+                          alt={fest.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                        <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
+                          <span className="px-3 py-1 rounded-full bg-white/95 text-[10px] font-bold uppercase tracking-wider text-stone-800 shadow-sm">
+                            {fest.status || 'upcoming'}
+                          </span>
+                          <span className="px-3 py-1 rounded-full bg-[#7C2B3F] text-white text-[10px] font-bold shadow-sm">
+                            {festEvents.length} Event{festEvents.length === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-3.5 left-4 right-4 text-white">
+                          <h3 className="text-lg font-extrabold font-display line-clamp-1">{fest.name}</h3>
+                          <p className="text-[11px] text-white/80">
+                            {fest.startDate || 'TBD'} – {fest.endDate || 'TBD'} {fest.venue ? `• ${fest.venue}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                        {fest.description && (
+                          <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{fest.description}</p>
+                        )}
+
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                            {fest.name} &rarr; Events
+                          </span>
+                          {festEvents.length > 0 ? (
+                            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                              {festEvents.map((ev) => (
+                                <button
+                                  key={ev.id}
+                                  onClick={() => navigateTo('event', ev.id.toString())}
+                                  className="w-full px-3 py-2 rounded-xl bg-stone-50 hover:bg-[#F7EBEF] border border-stone-200/80 hover:border-[#7C2B3F]/30 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="text-xs font-bold text-stone-800 group-hover:text-[#7C2B3F] block truncate">
+                                      {ev.name}
+                                    </span>
+                                    <span className="text-[10px] text-stone-500 block">
+                                      {ev.date} &bull; {ev.eventType === 'free' ? 'Free' : `Rs. ${ev.ticketPrice}`}
+                                    </span>
+                                  </div>
+                                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#7C2B3F] group-hover:translate-x-0.5 transition-all shrink-0" />
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-stone-400 italic">Events for this fest will be announced soon.</p>
+                          )}
+                        </div>
+
+                        <button
+                          onClick={() => navigateTo('explore', `fest:${fest.id}`)}
+                          className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-[#7C2B3F] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <span>Explore {fest.name}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </TiltCard>
                 </Reveal>
               );
             })}
