@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import GlassLogo3D from '../components/common/GlassLogo3D';
 
-function Reveal({ children, delay = 0, direction = 'up', className = '' }) {
+function Reveal({ children, delay = 0, variant = 'up', className = '' }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
 
@@ -37,29 +37,75 @@ function Reveal({ children, delay = 0, direction = 'up', className = '' }) {
           obs.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
 
-  const initialTransform =
-    direction === 'up'
-      ? 'translate3d(0, 38px, 0) scale(0.97)'
-      : direction === 'left'
-      ? 'translate3d(-40px, 0, 0) scale(0.98)'
-      : direction === 'right'
-      ? 'translate3d(40px, 0, 0) scale(0.98)'
-      : 'scale(0.94)';
+  const hiddenStyles = {
+    up: {
+      opacity: 0,
+      transform: 'translate3d(0, 42px, 0)',
+      filter: 'blur(4px)'
+    },
+    left: {
+      opacity: 0,
+      transform: 'translate3d(-52px, 0, 0) skewX(2deg)',
+      filter: 'blur(4px)'
+    },
+    right: {
+      opacity: 0,
+      transform: 'translate3d(52px, 0, 0) skewX(-2deg)',
+      filter: 'blur(4px)'
+    },
+    flip: {
+      opacity: 0,
+      transform: 'perspective(900px) rotateX(28deg) translateY(24px)',
+      filter: 'blur(2px)'
+    },
+    zoom: {
+      opacity: 0,
+      transform: 'scale(0.86) translateY(18px)',
+      filter: 'blur(6px)'
+    },
+    curtain: {
+      opacity: 0,
+      clipPath: 'inset(18% 0% 18% 0% round 24px)',
+      transform: 'translateY(24px)'
+    },
+    unfold: {
+      opacity: 0,
+      transform: 'perspective(1000px) rotateY(-22deg) translateX(-16px)',
+      filter: 'blur(3px)'
+    },
+    iris: {
+      opacity: 0,
+      clipPath: 'circle(12% at 50% 50%)',
+      transform: 'scale(0.96)'
+    },
+    blur: {
+      opacity: 0,
+      transform: 'scale(0.97)',
+      filter: 'blur(12px)'
+    }
+  };
+
+  const shownStyle = {
+    opacity: 1,
+    transform: 'perspective(1000px) translate3d(0,0,0) rotateX(0deg) rotateY(0deg) skewX(0deg) scale(1)',
+    filter: 'blur(0px)',
+    clipPath: variant === 'curtain' ? 'inset(0% 0% 0% 0% round 0px)' : variant === 'iris' ? 'circle(100% at 50% 50%)' : undefined
+  };
+
+  const current = visible ? shownStyle : (hiddenStyles[variant] || hiddenStyles.up);
 
   return (
     <div
       ref={ref}
       style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translate3d(0, 0, 0) scale(1)' : initialTransform,
-        filter: visible ? 'blur(0px)' : 'blur(6px)',
-        transition: `opacity 750ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, transform 800ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, filter 700ms ease-out ${delay}ms`
+        ...current,
+        transition: `opacity 780ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, transform 820ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, filter 700ms ease-out ${delay}ms, clip-path 850ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`
       }}
       className={className}
     >
@@ -74,7 +120,7 @@ function AnimatedNumber({ value }) {
 
   useEffect(() => {
     const start = 0;
-    const duration = 900;
+    const duration = 1000;
     const startTime = performance.now();
     let raf;
     const step = (now) => {
@@ -101,8 +147,8 @@ function TiltCard({ children, className = '', onClick }) {
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
     setTilt({
-      rx: (0.5 - py) * 11,
-      ry: (px - 0.5) * 13,
+      rx: (0.5 - py) * 10,
+      ry: (px - 0.5) * 12,
       gx: px * 100,
       gy: py * 100,
       active: true
@@ -116,16 +162,16 @@ function TiltCard({ children, className = '', onClick }) {
       onMouseMove={handleMove}
       onMouseLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false })}
       style={{
-        transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(${tilt.active ? '10px' : '0px'})`,
-        transition: tilt.active ? 'transform 80ms ease-out' : 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)'
+        transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(${tilt.active ? '8px' : '0px'})`,
+        transition: tilt.active ? 'transform 80ms ease-out' : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)'
       }}
       className={`relative transform-gpu ${className}`}
     >
       {tilt.active && (
         <div
-          className="pointer-events-none absolute inset-0 rounded-3xl z-10 opacity-65 transition-opacity"
+          className="pointer-events-none absolute inset-0 rounded-3xl z-10 opacity-60 transition-opacity"
           style={{
-            background: `radial-gradient(circle 240px at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.32), transparent 70%)`
+            background: `radial-gradient(circle 220px at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.28), transparent 70%)`
           }}
         />
       )}
@@ -140,6 +186,27 @@ export default function HomeView() {
   const [scrollY, setScrollY] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [mouse, setMouse] = useState({ x: 0, y: 0, px: 50, py: 35 });
+
+  // 3.5-second Logo Intro Animation
+  const [introStage, setIntroStage] = useState(() => {
+    if (typeof window !== 'undefined' && sessionStorage.getItem('eventra_intro_seen') === '1') {
+      return 'done';
+    }
+    return 'playing';
+  });
+
+  useEffect(() => {
+    if (introStage !== 'playing') return;
+    const t1 = setTimeout(() => setIntroStage('exiting'), 2800);
+    const t2 = setTimeout(() => {
+      setIntroStage('done');
+      sessionStorage.setItem('eventra_intro_seen', '1');
+    }, 3550);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [introStage]);
 
   useEffect(() => {
     let raf = null;
@@ -217,6 +284,23 @@ export default function HomeView() {
           0% { opacity: 0; transform: translate3d(0, 28px, 0); filter: blur(6px); }
           100% { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
         }
+        @keyframes introLogoIn {
+          0% { opacity: 0; transform: perspective(900px) scale(0.5) rotateY(-35deg); filter: blur(10px); }
+          45% { opacity: 1; transform: perspective(900px) scale(1.06) rotateY(8deg); filter: blur(0px); }
+          100% { opacity: 1; transform: perspective(900px) scale(1) rotateY(0deg); filter: blur(0px); }
+        }
+        @keyframes introTitleIn {
+          0% { opacity: 0; letter-spacing: 0.7em; transform: translateY(14px); }
+          100% { opacity: 1; letter-spacing: 0.35em; transform: translateY(0px); }
+        }
+        @keyframes introBarFill {
+          0% { width: 0%; }
+          100% { width: 100%; }
+        }
+        @keyframes introSheen {
+          0% { transform: translateX(-140%) skewX(-20deg); }
+          100% { transform: translateX(240%) skewX(-20deg); }
+        }
         .animate-marquee { animation: marqueeFlow 30s linear infinite; }
         .animate-spin-slow { animation: spinSlow 46s linear infinite; }
         .animate-spin-reverse { animation: spinReverse 34s linear infinite; }
@@ -227,7 +311,55 @@ export default function HomeView() {
         .hero-stagger-2 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both; }
         .hero-stagger-3 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both; }
         .hero-stagger-4 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both; }
+        .intro-logo { animation: introLogoIn 1200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .intro-title { animation: introTitleIn 1100ms cubic-bezier(0.22, 1, 0.36, 1) 450ms both; }
+        .intro-bar { animation: introBarFill 2600ms cubic-bezier(0.4, 0, 0.2, 1) 200ms both; }
+        .intro-sheen { animation: introSheen 1500ms ease-in-out 750ms both; }
       `}</style>
+
+      {/* 3.5-Second Creative Logo Intro Curtain */}
+      {introStage !== 'done' && (
+        <div
+          className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#12070B] text-white overflow-hidden transition-all duration-700 ${
+            introStage === 'exiting' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
+          }`}
+        >
+          {/* Ambient Orbital Rings */}
+          <div className="absolute w-[520px] h-[520px] rounded-full border border-rose-300/10 animate-spin-slow pointer-events-none" />
+          <div className="absolute w-[360px] h-[360px] rounded-full border border-amber-200/15 animate-spin-reverse pointer-events-none" />
+          <div className="absolute w-72 h-72 rounded-full bg-[#7C2B3F]/40 blur-3xl pointer-events-none" />
+
+          <div className="relative flex flex-col items-center gap-6 px-6 text-center">
+            <div className="intro-logo relative w-28 h-28 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/25 p-4 shadow-2xl shadow-[#7C2B3F]/50 overflow-hidden flex items-center justify-center">
+              <div className="intro-sheen absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-white/45 to-transparent pointer-events-none" />
+              <img src="/images/eventra-logo.png" alt="EVENTRA" className="w-full h-full object-contain rounded-2xl relative z-10" />
+            </div>
+
+            <div className="space-y-2">
+              <h2 className="intro-title text-2xl sm:text-3xl font-black font-display tracking-[0.35em] text-white pl-[0.35em]">
+                EVENTRA
+              </h2>
+              <p className="text-[11px] uppercase tracking-[0.28em] text-rose-200/75 font-semibold">
+                Every Event &bull; One Stage
+              </p>
+            </div>
+
+            <div className="w-48 h-1 rounded-full bg-white/10 overflow-hidden mt-1">
+              <div className="intro-bar h-full rounded-full bg-gradient-to-r from-rose-400 via-amber-300 to-indigo-400" />
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              setIntroStage('done');
+              sessionStorage.setItem('eventra_intro_seen', '1');
+            }}
+            className="absolute bottom-8 right-8 text-[11px] font-bold uppercase tracking-widest text-white/50 hover:text-white transition-colors cursor-pointer"
+          >
+            Skip &rarr;
+          </button>
+        </div>
+      )}
 
       {/* Top Scroll Progress Bar */}
       <div className="fixed top-0 left-0 right-0 h-[3px] z-50 pointer-events-none bg-transparent">
@@ -378,6 +510,7 @@ export default function HomeView() {
             </div>
           </div>
 
+          {/* Stats with FLIP 3D entrance */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16 pt-10 border-t border-stone-200/70">
             {[
               { val: publicEvents.length, label: 'Live Campus Events', color: 'text-[#7C2B3F]' },
@@ -385,7 +518,7 @@ export default function HomeView() {
               { val: totalRegistrations + bookings.length, label: 'Confirmed Passes', color: 'text-emerald-600' },
               { val: certificates.length, label: 'Issued Certificates', color: 'text-amber-600' }
             ].map((stat, i) => (
-              <Reveal key={i} delay={i * 90}>
+              <Reveal key={i} delay={i * 110} variant="flip">
                 <TiltCard className="p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-stone-200/80 shadow-sm hover:shadow-xl transition-shadow">
                   <span className={`text-3xl font-black ${stat.color} font-display block`}>
                     <AnimatedNumber value={stat.val} />
@@ -396,7 +529,7 @@ export default function HomeView() {
             ))}
           </div>
 
-          <Reveal delay={180} className="mt-10 flex flex-wrap items-center justify-between gap-3">
+          <Reveal delay={160} variant="blur" className="mt-10 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Browse by Category:</span>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => (
@@ -414,7 +547,7 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* KINETIC MARQUEE RIBBON */}
+      {/* SINGLE KINETIC MARQUEE RIBBON */}
       <div className="relative -mt-12 overflow-hidden py-4 bg-[#18181B] text-white border-y border-stone-800 -rotate-1 scale-[1.02] shadow-xl">
         <div className="flex whitespace-nowrap animate-marquee gap-10 text-xs font-extrabold uppercase tracking-[0.22em] text-stone-300">
           {[...Array(2)].map((_, idx) => (
@@ -436,9 +569,9 @@ export default function HomeView() {
         </div>
       </div>
 
-      {/* 2. EVENT FORMATS SHOWCASE */}
+      {/* 2. EVENT FORMATS SHOWCASE (ZOOM POP-IN) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center max-w-2xl mx-auto mb-12">
+        <Reveal variant="zoom" className="text-center max-w-2xl mx-auto mb-12">
           <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 block mb-1">
             Built For Every Campus Event
           </span>
@@ -484,7 +617,7 @@ export default function HomeView() {
           ].map((item, idx) => {
             const Icon = item.icon;
             return (
-              <Reveal key={idx} delay={idx * 100}>
+              <Reveal key={idx} delay={idx * 110} variant="zoom">
                 <TiltCard
                   onClick={() => navigateTo('explore', item.slug)}
                   className={`p-6 rounded-3xl border ${item.bg} hover:shadow-2xl transition-shadow duration-300 cursor-pointer space-y-3 h-full`}
@@ -501,103 +634,103 @@ export default function HomeView() {
         </div>
       </section>
 
-        {/* 3. FESTS & FESTIVALS SHOWCASE (FEST -> EVENTS PATH) */}
-        {(fests || []).length > 0 && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Reveal className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Multi-Event Festivals</span>
-                </div>
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-stone-900 font-display">
-                  Campus Fests &amp; Lineups
-                </h2>
+      {/* 3. FESTS & FESTIVALS SHOWCASE (CURTAIN WIPE + CLEAN BASIC HOVER) */}
+      {(fests || []).length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <Reveal variant="left" className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Multi-Event Festivals</span>
               </div>
-              <button
-                onClick={() => navigateTo('explore')}
-                className="text-xs font-bold text-[#7C2B3F] hover:text-[#5B1C2E] flex items-center gap-1.5 cursor-pointer bg-white px-4 py-2.5 rounded-xl border border-stone-200 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
-              >
-                <span>Browse All Events</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </Reveal>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-stone-900 font-display">
+                Campus Fests &amp; Lineups
+              </h2>
+            </div>
+            <button
+              onClick={() => navigateTo('explore')}
+              className="text-xs font-bold text-[#7C2B3F] hover:text-[#5B1C2E] flex items-center gap-1.5 cursor-pointer bg-white px-4 py-2.5 rounded-xl border border-stone-200 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+            >
+              <span>Browse All Events</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </Reveal>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-              {(fests || []).map((fest, idx) => {
-                const festEvents = publicEvents.filter((ev) => Number(ev.festId) === Number(fest.id));
-                return (
-                  <Reveal key={fest.id} delay={idx * 100}>
-                    <TiltCard className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-2xl transition-shadow duration-300 overflow-hidden flex flex-col h-full">
-                      <div
-                        onClick={() => navigateTo('explore', `fest:${fest.id}`)}
-                        className="relative h-44 overflow-hidden bg-stone-900 cursor-pointer group"
-                      >
-                        <img
-                          src={fest.banner || festEvents[0]?.banner || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1000&q=80'}
-                          alt={fest.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-                        <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
-                          <span className="px-3 py-1 rounded-full bg-white/95 text-[10px] font-bold uppercase tracking-wider text-stone-800 shadow-sm">
-                            {fest.status || 'upcoming'}
-                          </span>
-                          <span className="px-3 py-1 rounded-full bg-[#7C2B3F] text-white text-[10px] font-bold shadow-sm">
-                            {festEvents.length} Event{festEvents.length === 1 ? '' : 's'}
-                          </span>
-                        </div>
-                        <div className="absolute bottom-3.5 left-4 right-4 text-white">
-                          <h3 className="text-lg font-extrabold font-display line-clamp-1">{fest.name}</h3>
-                          <p className="text-[11px] text-white/80">
-                            {fest.startDate || 'TBD'} – {fest.endDate || 'TBD'} {fest.venue ? `• ${fest.venue}` : ''}
-                          </p>
-                        </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {(fests || []).map((fest, idx) => {
+              const festEvents = publicEvents.filter((ev) => Number(ev.festId) === Number(fest.id));
+              return (
+                <Reveal key={fest.id} delay={idx * 120} variant="curtain">
+                  <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col h-full">
+                    <div
+                      onClick={() => navigateTo('explore', `fest:${fest.id}`)}
+                      className="relative h-44 overflow-hidden bg-stone-900 cursor-pointer group"
+                    >
+                      <img
+                        src={fest.banner || festEvents[0]?.banner || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1000&q=80'}
+                        alt={fest.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                      <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
+                        <span className="px-3 py-1 rounded-full bg-white/95 text-[10px] font-bold uppercase tracking-wider text-stone-800 shadow-sm">
+                          {fest.status || 'upcoming'}
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-[#7C2B3F] text-white text-[10px] font-bold shadow-sm">
+                          {festEvents.length} Event{festEvents.length === 1 ? '' : 's'}
+                        </span>
                       </div>
+                      <div className="absolute bottom-3.5 left-4 right-4 text-white">
+                        <h3 className="text-lg font-extrabold font-display line-clamp-1">{fest.name}</h3>
+                        <p className="text-[11px] text-white/80">
+                          {fest.startDate || 'TBD'} – {fest.endDate || 'TBD'} {fest.venue ? `• ${fest.venue}` : ''}
+                        </p>
+                      </div>
+                    </div>
 
-                      <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                        {fest.description && (
-                          <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{fest.description}</p>
+                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                      {fest.description && (
+                        <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{fest.description}</p>
+                      )}
+
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                          {fest.name} &rarr; Events
+                        </span>
+                        {festEvents.length > 0 ? (
+                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                            {festEvents.map((ev) => (
+                              <button
+                                key={ev.id}
+                                onClick={() => navigateTo('event', ev.id.toString())}
+                                className="w-full px-3 py-2 rounded-xl bg-stone-50 hover:bg-[#F7EBEF] border border-stone-200/80 hover:border-[#7C2B3F]/30 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group"
+                              >
+                                <div className="min-w-0">
+                                  <span className="text-xs font-bold text-stone-800 group-hover:text-[#7C2B3F] block truncate">
+                                    {ev.name}
+                                  </span>
+                                  <span className="text-[10px] text-stone-500 block">
+                                    {ev.date} &bull; {ev.eventType === 'free' ? 'Free' : `Rs. ${ev.ticketPrice}`}
+                                  </span>
+                                </div>
+                                <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#7C2B3F] group-hover:translate-x-0.5 transition-all shrink-0" />
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-stone-400 italic">Events for this fest will be announced soon.</p>
                         )}
-
-                        <div className="space-y-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
-                            {fest.name} &rarr; Events
-                          </span>
-                          {festEvents.length > 0 ? (
-                            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                              {festEvents.map((ev) => (
-                                <button
-                                  key={ev.id}
-                                  onClick={() => navigateTo('event', ev.id.toString())}
-                                  className="w-full px-3 py-2 rounded-xl bg-stone-50 hover:bg-[#F7EBEF] border border-stone-200/80 hover:border-[#7C2B3F]/30 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group"
-                                >
-                                  <div className="min-w-0">
-                                    <span className="text-xs font-bold text-stone-800 group-hover:text-[#7C2B3F] block truncate">
-                                      {ev.name}
-                                    </span>
-                                    <span className="text-[10px] text-stone-500 block">
-                                      {ev.date} &bull; {ev.eventType === 'free' ? 'Free' : `Rs. ${ev.ticketPrice}`}
-                                    </span>
-                                  </div>
-                                  <ArrowRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#7C2B3F] group-hover:translate-x-0.5 transition-all shrink-0" />
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-stone-400 italic">Events for this fest will be announced soon.</p>
-                          )}
-                        </div>
-
-                        <button
-                          onClick={() => navigateTo('explore', `fest:${fest.id}`)}
-                          className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-[#7C2B3F] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          <span>Explore {fest.name}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
                       </div>
-                    </TiltCard>
+
+                      <button
+                        onClick={() => navigateTo('explore', `fest:${fest.id}`)}
+                        className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-[#7C2B3F] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <span>Explore {fest.name}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </Reveal>
               );
             })}
@@ -605,9 +738,9 @@ export default function HomeView() {
         </section>
       )}
 
-      {/* 4. FEATURED EVENTS SHOWCASE */}
+      {/* 4. FEATURED EVENTS SHOWCASE (SLIDE-UP + CLEAN BASIC HOVER) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
+        <Reveal variant="right" className="flex flex-col md:flex-row items-start md:items-end justify-between mb-10 gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#7C2B3F] mb-1">
               <Sparkles className="w-3.5 h-3.5" />
@@ -628,16 +761,16 @@ export default function HomeView() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {displayFeatured.map((event, idx) => (
-            <Reveal key={event.id} delay={idx * 120}>
-              <TiltCard
+            <Reveal key={event.id} delay={idx * 120} variant="up">
+              <div
                 onClick={() => navigateTo('event', event.id.toString())}
-                className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-2xl hover:shadow-stone-300/60 transition-shadow duration-300 overflow-hidden flex flex-col group cursor-pointer h-full"
+                className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col group cursor-pointer h-full"
               >
                 <div className="relative h-52 overflow-hidden bg-stone-900">
                   <img
                     src={event.banner}
                     alt={event.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out opacity-95"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out opacity-95"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent"></div>
 
@@ -695,19 +828,19 @@ export default function HomeView() {
                       <Users className="w-3.5 h-3.5 text-stone-400" />
                       <span><strong>{event.currentParticipants}</strong> Registered</span>
                     </div>
-                    <span className="text-xs font-bold text-[#7C2B3F] flex items-center gap-1 group-hover:translate-x-1.5 transition-transform duration-300">
+                    <span className="text-xs font-bold text-[#7C2B3F] flex items-center gap-1 group-hover:translate-x-1 transition-transform duration-300">
                       <span>Get Pass</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 </div>
-              </TiltCard>
+              </div>
             </Reveal>
           ))}
         </div>
       </section>
 
-      {/* 5. PARALLAX DARK DEPTH BENTO */}
+      {/* 5. PARALLAX DARK DEPTH BENTO (DIRECTIONAL SKEW SLIDE) */}
       <section className="relative overflow-hidden bg-[#141417] text-white py-24 border-y border-stone-800">
         <div
           className="absolute inset-0 opacity-20 pointer-events-none"
@@ -717,7 +850,7 @@ export default function HomeView() {
           }}
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal className="text-center max-w-2xl mx-auto mb-14">
+          <Reveal variant="zoom" className="text-center max-w-2xl mx-auto mb-14">
             <span className="text-xs font-bold uppercase tracking-wider text-rose-400 block mb-1">
               Built For Organizers &amp; Attendees
             </span>
@@ -727,7 +860,7 @@ export default function HomeView() {
           </Reveal>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Reveal delay={60} direction="left" className="md:col-span-2">
+            <Reveal delay={60} variant="left" className="md:col-span-2">
               <TiltCard className="rounded-3xl p-8 text-white shadow-2xl flex flex-col justify-between space-y-6 event-gradient-vibrant border border-white/10 h-full">
                 <div className="flex items-center justify-between">
                   <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center backdrop-blur-md">
@@ -753,7 +886,7 @@ export default function HomeView() {
               </TiltCard>
             </Reveal>
 
-            <Reveal delay={140} direction="right">
+            <Reveal delay={140} variant="right">
               <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col justify-between space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
                   <ScanLine className="w-6 h-6" />
@@ -776,7 +909,7 @@ export default function HomeView() {
               </TiltCard>
             </Reveal>
 
-            <Reveal delay={180} direction="left">
+            <Reveal delay={180} variant="left">
               <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col justify-between space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
                   <Award className="w-6 h-6" />
@@ -799,7 +932,7 @@ export default function HomeView() {
               </TiltCard>
             </Reveal>
 
-            <Reveal delay={240} direction="right" className="md:col-span-2">
+            <Reveal delay={240} variant="right" className="md:col-span-2">
               <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 h-full">
                 <div className="space-y-3 max-w-lg">
                   <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
@@ -830,9 +963,9 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 6. HOW EVENTRA WORKS */}
+      {/* 6. HOW EVENTRA WORKS (3D UNFOLD STEP-BY-STEP) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center max-w-2xl mx-auto mb-14">
+        <Reveal variant="flip" className="text-center max-w-2xl mx-auto mb-14">
           <span className="text-xs font-bold uppercase tracking-wider text-[#7C2B3F] block mb-1">
             Step by Step
           </span>
@@ -849,9 +982,9 @@ export default function HomeView() {
             { num: '04', role: 'Coordinator', color: 'bg-sky-100 text-sky-700', title: 'Gate Check-in', desc: 'Scan attendee QR codes at the venue and export attendance' },
             { num: '05', role: 'Org + Coord', color: 'bg-amber-100 text-amber-700', title: 'Send Certificates', desc: 'Approve winner lists and email PDF certificates directly' }
           ].map((step, idx) => (
-            <Reveal key={idx} delay={idx * 90}>
-              <TiltCard
-                className={`bg-white rounded-3xl p-6 border border-stone-200/80 text-left shadow-sm hover:shadow-xl transition-all duration-300 h-full ${
+            <Reveal key={idx} delay={idx * 100} variant="unfold">
+              <div
+                className={`bg-white rounded-3xl p-6 border border-stone-200/80 text-left shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 h-full ${
                   idx % 2 === 1 ? 'md:translate-y-4' : ''
                 }`}
               >
@@ -865,15 +998,15 @@ export default function HomeView() {
                 </div>
                 <h4 className="text-sm font-bold text-stone-900 mb-1.5 font-display">{step.title}</h4>
                 <p className="text-stone-500 text-xs leading-relaxed">{step.desc}</p>
-              </TiltCard>
+              </div>
             </Reveal>
           ))}
         </div>
       </section>
 
-      {/* 7. REGISTERED ORGANIZATIONS */}
+      {/* 7. REGISTERED ORGANIZATIONS (FOCUS-IN BLUR REVEAL) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-        <Reveal className="text-center max-w-2xl mx-auto mb-12">
+        <Reveal variant="blur" className="text-center max-w-2xl mx-auto mb-12">
           <span className="text-xs font-bold uppercase tracking-wider text-[#7C2B3F] block mb-1">
             Colleges &amp; Chapters
           </span>
@@ -884,8 +1017,8 @@ export default function HomeView() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {organizations.map((org, idx) => (
-            <Reveal key={org.id} delay={idx * 100}>
-              <TiltCard className="bg-white p-7 rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between h-full">
+            <Reveal key={org.id} delay={idx * 110} variant="blur">
+              <div className="bg-white p-7 rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between h-full">
                 <div>
                   <div className="flex items-center gap-3.5 mb-4">
                     <div className="w-13 h-13 rounded-2xl bg-white border border-stone-200 shadow-md p-1.5 flex items-center justify-center overflow-hidden shrink-0">
@@ -908,15 +1041,15 @@ export default function HomeView() {
                   </span>
                   <span className="text-stone-400 text-[11px] font-semibold capitalize">{org.orgType}</span>
                 </div>
-              </TiltCard>
+              </div>
             </Reveal>
           ))}
         </div>
       </section>
 
-      {/* 8. CTA BANNER */}
+      {/* 8. CTA BANNER (EXPANDING IRIS REVEAL) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal direction="scale">
+        <Reveal variant="iris">
           <div className="rounded-3xl p-8 sm:p-14 text-white flex flex-col md:flex-row items-center justify-between gap-8 shadow-2xl event-gradient-vibrant relative overflow-hidden">
             <div className="space-y-2 text-center md:text-left relative z-10">
               <h2 className="text-2xl sm:text-4xl font-extrabold font-display">
