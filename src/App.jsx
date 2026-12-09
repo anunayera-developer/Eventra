@@ -1,22 +1,22 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useApp } from './context/AppContext';
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
 import Toast from './components/common/Toast';
-
 import HomeView from './views/HomeView';
-import ExploreView from './views/ExploreView';
-import EventDetailsView from './views/EventDetailsView';
-import PassView from './views/PassView';
-import OrganizationsView from './views/OrganizationsView';
-import VerifyTicketView from './views/VerifyTicketView';
-import VerifyCertificateView from './views/VerifyCertificateView';
-import LoginView from './views/LoginView';
-import RegisterOrgView from './views/RegisterOrgView';
-import SuperAdminDashboard from './views/admin/SuperAdminDashboard';
-import OrgAdminDashboard from './views/org/OrgAdminDashboard';
-import CoordinatorDashboard from './views/coordinator/CoordinatorDashboard';
-import MyCertificatesView from './views/participant/MyCertificatesView';
+
+const ExploreView = lazy(() => import('./views/ExploreView'));
+const EventDetailsView = lazy(() => import('./views/EventDetailsView'));
+const PassView = lazy(() => import('./views/PassView'));
+const OrganizationsView = lazy(() => import('./views/OrganizationsView'));
+const VerifyTicketView = lazy(() => import('./views/VerifyTicketView'));
+const VerifyCertificateView = lazy(() => import('./views/VerifyCertificateView'));
+const LoginView = lazy(() => import('./views/LoginView'));
+const RegisterOrgView = lazy(() => import('./views/RegisterOrgView'));
+const SuperAdminDashboard = lazy(() => import('./views/admin/SuperAdminDashboard'));
+const OrgAdminDashboard = lazy(() => import('./views/org/OrgAdminDashboard'));
+const CoordinatorDashboard = lazy(() => import('./views/coordinator/CoordinatorDashboard'));
+const MyCertificatesView = lazy(() => import('./views/participant/MyCertificatesView'));
 
 export default function App() {
   const { route } = useApp();
@@ -59,7 +59,15 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-[#252A2F] selection:bg-[#7C2B3F] selection:text-white">
       <Navbar />
       <main className="flex-1 pt-20">
-        {renderView()}
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full border-2 border-[#7C2B3F] border-t-transparent animate-spin" />
+            </div>
+          }
+        >
+          {renderView()}
+        </Suspense>
       </main>
       <Footer />
       <Toast />

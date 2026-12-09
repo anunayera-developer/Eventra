@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -38,69 +38,28 @@ function Reveal({ children, delay = 0, variant = 'up', className = '' }) {
           obs.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+      { threshold: 0.1, rootMargin: '0px 0px -30px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
 
   const hiddenStyles = {
-    up: {
-      opacity: 0,
-      transform: 'translate3d(0, 42px, 0)',
-      filter: 'blur(4px)'
-    },
-    left: {
-      opacity: 0,
-      transform: 'translate3d(-52px, 0, 0) skewX(2deg)',
-      filter: 'blur(4px)'
-    },
-    right: {
-      opacity: 0,
-      transform: 'translate3d(52px, 0, 0) skewX(-2deg)',
-      filter: 'blur(4px)'
-    },
-    flip: {
-      opacity: 0,
-      transform: 'perspective(900px) rotateX(28deg) translateY(24px)',
-      filter: 'blur(2px)'
-    },
-    zoom: {
-      opacity: 0,
-      transform: 'scale(0.86) translateY(18px)',
-      filter: 'blur(6px)'
-    },
-    curtain: {
-      opacity: 0,
-      clipPath: 'inset(18% 0% 18% 0% round 24px)',
-      transform: 'translateY(24px)'
-    },
-    unfold: {
-      opacity: 0,
-      transform: 'perspective(1000px) rotateY(-22deg) translateX(-16px)',
-      filter: 'blur(3px)'
-    },
-    iris: {
-      opacity: 0,
-      clipPath: 'circle(12% at 50% 50%)',
-      transform: 'scale(0.96)'
-    },
-    blur: {
-      opacity: 0,
-      transform: 'scale(0.97)',
-      filter: 'blur(12px)'
-    },
-    drop3d: {
-      opacity: 0,
-      transform: 'perspective(1100px) rotateX(-24deg) translateY(-34px) scale(0.92)',
-      filter: 'blur(6px)'
-    }
+    up: { opacity: 0, transform: 'translate3d(0, 36px, 0)' },
+    left: { opacity: 0, transform: 'translate3d(-44px, 0, 0)' },
+    right: { opacity: 0, transform: 'translate3d(44px, 0, 0)' },
+    flip: { opacity: 0, transform: 'perspective(900px) rotateX(24deg) translate3d(0, 20px, 0)' },
+    zoom: { opacity: 0, transform: 'scale(0.88) translate3d(0, 16px, 0)' },
+    curtain: { opacity: 0, clipPath: 'inset(14% 0% 14% 0% round 24px)', transform: 'translate3d(0, 20px, 0)' },
+    unfold: { opacity: 0, transform: 'perspective(900px) rotateY(-18deg) translate3d(-14px, 0, 0)' },
+    iris: { opacity: 0, clipPath: 'circle(16% at 50% 50%)', transform: 'scale(0.96)' },
+    blur: { opacity: 0, transform: 'scale(0.97) translate3d(0, 16px, 0)' },
+    drop3d: { opacity: 0, transform: 'perspective(1000px) rotateX(-20deg) translate3d(0, -28px, 0) scale(0.94)' }
   };
 
   const shownStyle = {
     opacity: 1,
-    transform: 'perspective(1000px) translate3d(0,0,0) rotateX(0deg) rotateY(0deg) skewX(0deg) scale(1)',
-    filter: 'blur(0px)',
+    transform: 'perspective(1000px) translate3d(0,0,0) rotateX(0deg) rotateY(0deg) scale(1)',
     clipPath: variant === 'curtain' ? 'inset(0% 0% 0% 0% round 0px)' : variant === 'iris' ? 'circle(100% at 50% 50%)' : undefined
   };
 
@@ -111,7 +70,10 @@ function Reveal({ children, delay = 0, variant = 'up', className = '' }) {
       ref={ref}
       style={{
         ...current,
-        transition: `opacity 780ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, transform 820ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, filter 700ms ease-out ${delay}ms, clip-path 850ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`
+        transition: `opacity 650ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, transform 700ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms${
+          variant === 'curtain' || variant === 'iris' ? `, clip-path 750ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms` : ''
+        }`,
+        willChange: visible ? 'auto' : 'transform, opacity'
       }}
       className={className}
     >
@@ -125,14 +87,13 @@ function AnimatedNumber({ value }) {
   const target = Number(value || 0);
 
   useEffect(() => {
-    const start = 0;
-    const duration = 1000;
+    const duration = 850;
     const startTime = performance.now();
     let raf;
     const step = (now) => {
       const progress = Math.min((now - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(start + (target - start) * eased));
+      setDisplay(Math.round(target * eased));
       if (progress < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -142,9 +103,9 @@ function AnimatedNumber({ value }) {
   return <>{display}</>;
 }
 
+// Zero-rerender GPU TiltCard using CSS custom properties
 function TiltCard({ children, className = '', onClick }) {
   const cardRef = useRef(null);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
 
   const handleMove = (e) => {
     const el = cardRef.current;
@@ -152,13 +113,21 @@ function TiltCard({ children, className = '', onClick }) {
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    setTilt({
-      rx: (0.5 - py) * 10,
-      ry: (px - 0.5) * 12,
-      gx: px * 100,
-      gy: py * 100,
-      active: true
-    });
+    el.style.setProperty('--rx', `${((0.5 - py) * 9).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${((px - 0.5) * 11).toFixed(2)}deg`);
+    el.style.setProperty('--tz', '8px');
+    el.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--sheen', '0.55');
+  };
+
+  const handleLeave = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+    el.style.setProperty('--tz', '0px');
+    el.style.setProperty('--sheen', '0');
   };
 
   return (
@@ -166,49 +135,54 @@ function TiltCard({ children, className = '', onClick }) {
       ref={cardRef}
       onClick={onClick}
       onMouseMove={handleMove}
-      onMouseLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false })}
+      onMouseLeave={handleLeave}
       style={{
-        transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(${tilt.active ? '8px' : '0px'})`,
-        transition: tilt.active ? 'transform 80ms ease-out' : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)'
+        transform: 'perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px))',
+        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
       }}
       className={`relative transform-gpu ${className}`}
     >
-      {tilt.active && (
-        <div
-          className="pointer-events-none absolute inset-0 rounded-3xl z-10 opacity-60 transition-opacity"
-          style={{
-            background: `radial-gradient(circle 220px at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.28), transparent 70%)`
-          }}
-        />
-      )}
+      <div
+        className="pointer-events-none absolute inset-0 rounded-3xl z-10 transition-opacity duration-300"
+        style={{
+          opacity: 'var(--sheen, 0)',
+          background: 'radial-gradient(circle 220px at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,0.26), transparent 70%)'
+        }}
+      />
       {children}
     </div>
   );
 }
 
+// Zero-rerender GPU BentoGlowCard using CSS custom properties
 function BentoGlowCard({ children, className = '' }) {
-  const [spot, setSpot] = useState({ x: 50, y: 50, active: false });
+  const cardRef = useRef(null);
 
   const handleMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setSpot({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-      active: true
-    });
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--bx', `${(((e.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+    el.style.setProperty('--by', `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    el.style.setProperty('--bopacity', '1');
+  };
+
+  const handleLeave = () => {
+    if (cardRef.current) cardRef.current.style.setProperty('--bopacity', '0');
   };
 
   return (
     <div
+      ref={cardRef}
       onMouseMove={handleMove}
-      onMouseLeave={() => setSpot((s) => ({ ...s, active: false }))}
-      className={`relative overflow-hidden transition-all duration-500 hover:-translate-y-1.5 hover:border-rose-400/40 hover:shadow-2xl hover:shadow-rose-950/40 ${className}`}
+      onMouseLeave={handleLeave}
+      className={`relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:border-rose-400/40 hover:shadow-2xl hover:shadow-rose-950/40 ${className}`}
     >
       <div
-        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        className="pointer-events-none absolute inset-0 transition-opacity duration-300"
         style={{
-          opacity: spot.active ? 1 : 0,
-          background: `radial-gradient(360px circle at ${spot.x}% ${spot.y}%, rgba(244, 63, 94, 0.16), rgba(99, 102, 241, 0.1) 45%, transparent 75%)`
+          opacity: 'var(--bopacity, 0)',
+          background: 'radial-gradient(360px circle at var(--bx, 50%) var(--by, 50%), rgba(244, 63, 94, 0.16), rgba(99, 102, 241, 0.1) 45%, transparent 75%)'
         }}
       />
       <div className="relative z-10 h-full flex flex-col justify-between">{children}</div>
@@ -219,9 +193,8 @@ function BentoGlowCard({ children, className = '' }) {
 export default function HomeView() {
   const { events, fests, organizations, categories, bookings, certificates, navigateTo } = useApp();
   const [heroSearch, setHeroSearch] = useState('');
-  const [scrollY, setScrollY] = useState(0);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [mouse, setMouse] = useState({ x: 0, y: 0, px: 50, py: 35 });
+  const containerRef = useRef(null);
+  const progressRef = useRef(null);
 
   // 3.5-second Logo Intro Animation
   const [introStage, setIntroStage] = useState(() => {
@@ -250,43 +223,65 @@ export default function HomeView() {
     };
   }, [introStage]);
 
+  // Zero-rerender scroll + mouse parallax via CSS variables
   useEffect(() => {
-    let raf = null;
+    let scrollRaf = null;
+    let mouseRaf = null;
+    let latestMouse = null;
+
     const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
         const y = window.scrollY || 0;
         const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        setScrollY(y);
-        setScrollProgress(Math.min(100, (y / maxScroll) * 100));
-        raf = null;
+        if (containerRef.current) {
+          containerRef.current.style.setProperty('--sy', `${y}`);
+        }
+        if (progressRef.current) {
+          progressRef.current.style.width = `${Math.min(100, (y / maxScroll) * 100).toFixed(2)}%`;
+        }
+        scrollRaf = null;
       });
     };
+
     const onMouse = (e) => {
-      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
-      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
-      setMouse({
-        x: nx,
-        y: ny,
-        px: (e.clientX / window.innerWidth) * 100,
-        py: (e.clientY / window.innerHeight) * 100
+      latestMouse = e;
+      if (mouseRaf) return;
+      mouseRaf = requestAnimationFrame(() => {
+        if (latestMouse && containerRef.current) {
+          const nx = (latestMouse.clientX / window.innerWidth - 0.5) * 2;
+          const ny = (latestMouse.clientY / window.innerHeight - 0.5) * 2;
+          containerRef.current.style.setProperty('--mx', nx.toFixed(3));
+          containerRef.current.style.setProperty('--my', ny.toFixed(3));
+          containerRef.current.style.setProperty('--mpx', `${((latestMouse.clientX / window.innerWidth) * 100).toFixed(1)}%`);
+          containerRef.current.style.setProperty('--mpy', `${((latestMouse.clientY / window.innerHeight) * 100).toFixed(1)}%`);
+        }
+        mouseRaf = null;
       });
     };
+
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('mousemove', onMouse, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('mousemove', onMouse);
-      if (raf) cancelAnimationFrame(raf);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      if (mouseRaf) cancelAnimationFrame(mouseRaf);
     };
   }, []);
 
-  const publicEvents = events.filter(
-    (e) => e.visibility !== 'private' && e.visibility !== 'unlisted' && e.status !== 'draft'
+  const publicEvents = useMemo(
+    () => events.filter((e) => e.visibility !== 'private' && e.visibility !== 'unlisted' && e.status !== 'draft'),
+    [events]
   );
-  const featuredEvents = publicEvents.filter((e) => e.isFeatured).slice(0, 6);
-  const displayFeatured = featuredEvents.length > 0 ? featuredEvents : publicEvents.slice(0, 3);
-  const totalRegistrations = events.reduce((acc, e) => acc + (e.currentParticipants || 0), 0);
+  const displayFeatured = useMemo(() => {
+    const featured = publicEvents.filter((e) => e.isFeatured).slice(0, 6);
+    return featured.length > 0 ? featured : publicEvents.slice(0, 3);
+  }, [publicEvents]);
+  const totalRegistrations = useMemo(
+    () => events.reduce((acc, e) => acc + (e.currentParticipants || 0), 0),
+    [events]
+  );
 
   const handleHeroSearch = (e) => {
     e.preventDefault();
@@ -294,15 +289,15 @@ export default function HomeView() {
   };
 
   return (
-    <div className="space-y-28 pb-24 overflow-x-clip relative">
+    <div ref={containerRef} className="space-y-28 pb-24 overflow-x-clip relative">
       <style>{`
         @keyframes marqueeFlow {
-          0% { transform: translateX(0%); }
-          100% { transform: translateX(-50%); }
+          0% { transform: translate3d(0%, 0, 0); }
+          100% { transform: translate3d(-50%, 0, 0); }
         }
         @keyframes marqueeFlowReverse {
-          0% { transform: translateX(-50%); }
-          100% { transform: translateX(0%); }
+          0% { transform: translate3d(-50%, 0, 0); }
+          100% { transform: translate3d(0%, 0, 0); }
         }
         @keyframes spinSlow {
           0% { transform: rotate(0deg); }
@@ -317,23 +312,18 @@ export default function HomeView() {
           50% { background-position: 100% 50%; }
           100% { background-position: 0% 50%; }
         }
-        @keyframes blobMorph {
-          0%, 100% { border-radius: 42% 58% 65% 35% / 45% 38% 62% 55%; transform: translate3d(0, 0, 0) scale(1); }
-          33% { border-radius: 62% 38% 42% 58% / 55% 60% 40% 45%; transform: translate3d(14px, -16px, 0) scale(1.04); }
-          66% { border-radius: 36% 64% 55% 45% / 38% 52% 48% 62%; transform: translate3d(-12px, 10px, 0) scale(0.97); }
-        }
         @keyframes floatY {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-10px); }
+          0%, 100% { transform: translate3d(0, 0px, 0); }
+          50% { transform: translate3d(0, -10px, 0); }
         }
         @keyframes heroSlideUp {
-          0% { opacity: 0; transform: translate3d(0, 28px, 0); filter: blur(6px); }
-          100% { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+          0% { opacity: 0; transform: translate3d(0, 24px, 0); }
+          100% { opacity: 1; transform: translate3d(0, 0, 0); }
         }
         @keyframes introLogoIn {
-          0% { opacity: 0; transform: perspective(900px) scale(0.5) rotateY(-35deg); filter: blur(10px); }
-          45% { opacity: 1; transform: perspective(900px) scale(1.06) rotateY(8deg); filter: blur(0px); }
-          100% { opacity: 1; transform: perspective(900px) scale(1) rotateY(0deg); filter: blur(0px); }
+          0% { opacity: 0; transform: perspective(900px) scale(0.5) rotateY(-35deg); }
+          45% { opacity: 1; transform: perspective(900px) scale(1.06) rotateY(8deg); }
+          100% { opacity: 1; transform: perspective(900px) scale(1) rotateY(0deg); }
         }
         @keyframes introTitleIn {
           0% { opacity: 0; letter-spacing: 0.7em; transform: translateY(14px); }
@@ -347,24 +337,23 @@ export default function HomeView() {
           0% { transform: translateX(-140%) skewX(-20deg); }
           100% { transform: translateX(240%) skewX(-20deg); }
         }
-        .animate-marquee { animation: marqueeFlow 30s linear infinite; }
-        .animate-marquee-reverse { animation: marqueeFlowReverse 32s linear infinite; }
-        .animate-spin-slow { animation: spinSlow 46s linear infinite; }
-        .animate-spin-reverse { animation: spinReverse 34s linear infinite; }
+        .animate-marquee { animation: marqueeFlow 30s linear infinite; will-change: transform; }
+        .animate-marquee-reverse { animation: marqueeFlowReverse 32s linear infinite; will-change: transform; }
+        .animate-spin-slow { animation: spinSlow 46s linear infinite; will-change: transform; }
+        .animate-spin-reverse { animation: spinReverse 34s linear infinite; will-change: transform; }
         .animate-gradient-text { background-size: 220% auto; animation: gradientShift 6s ease infinite; }
-        .animate-blob-morph { animation: blobMorph 14s ease-in-out infinite; }
-        .animate-float-y { animation: floatY 5.5s ease-in-out infinite; }
-        .hero-stagger-1 { animation: heroSlideUp 700ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both; }
-        .hero-stagger-2 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both; }
-        .hero-stagger-3 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both; }
-        .hero-stagger-4 { animation: heroSlideUp 750ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both; }
+        .animate-float-y { animation: floatY 5.5s ease-in-out infinite; will-change: transform; }
+        .hero-stagger-1 { animation: heroSlideUp 650ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both; }
+        .hero-stagger-2 { animation: heroSlideUp 700ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both; }
+        .hero-stagger-3 { animation: heroSlideUp 700ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both; }
+        .hero-stagger-4 { animation: heroSlideUp 700ms cubic-bezier(0.22, 1, 0.36, 1) 350ms both; }
         .intro-logo { animation: introLogoIn 1200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .intro-title { animation: introTitleIn 1100ms cubic-bezier(0.22, 1, 0.36, 1) 450ms both; }
         .intro-bar { animation: introBarFill 2600ms cubic-bezier(0.4, 0, 0.2, 1) 200ms both; }
         .intro-sheen { animation: introSheen 1500ms ease-in-out 750ms both; }
       `}</style>
 
-      {/* 3.5-Second Creative Logo Intro Curtain (Portal to document.body for 100% full-viewport coverage) */}
+      {/* 3.5-Second Creative Logo Intro Curtain */}
       {introStage !== 'done' &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -373,7 +362,6 @@ export default function HomeView() {
               introStage === 'exiting' ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
-            {/* Ambient Orbital Rings */}
             <div className="absolute w-[520px] h-[520px] rounded-full border border-rose-300/10 animate-spin-slow pointer-events-none" />
             <div className="absolute w-[360px] h-[360px] rounded-full border border-amber-200/15 animate-spin-reverse pointer-events-none" />
             <div className="absolute w-72 h-72 rounded-full bg-[#7C2B3F]/40 blur-3xl pointer-events-none" />
@@ -415,36 +403,38 @@ export default function HomeView() {
       {/* Top Scroll Progress Bar */}
       <div className="fixed top-0 left-0 right-0 h-[3px] z-50 pointer-events-none bg-transparent">
         <div
-          className="h-full bg-gradient-to-r from-[#7C2B3F] via-rose-500 to-indigo-600 transition-[width] duration-75"
-          style={{ width: `${scrollProgress}%` }}
+          ref={progressRef}
+          className="h-full bg-gradient-to-r from-[#7C2B3F] via-rose-500 to-indigo-600"
+          style={{ width: '0%' }}
         />
       </div>
 
       {/* 1. PARALLAX & 3D ILLUSION HERO */}
       <section className="relative overflow-hidden pt-12 pb-24 md:pt-20 md:pb-32">
         <div
-          className="absolute inset-0 -z-30 pointer-events-none transition-opacity duration-300"
+          className="absolute inset-0 -z-30 pointer-events-none"
           style={{
-            background: `radial-gradient(600px circle at ${mouse.px}% ${mouse.py}%, rgba(124,43,63,0.08), transparent 65%)`
+            background: 'radial-gradient(600px circle at var(--mpx, 50%) var(--mpy, 35%), rgba(124,43,63,0.08), transparent 65%)'
           }}
         />
 
         <div
-          className="absolute inset-0 -z-30 pointer-events-none opacity-45"
+          className="absolute inset-0 -z-30 pointer-events-none opacity-45 transform-gpu"
           style={{
             backgroundImage:
               'linear-gradient(to right, rgba(124,43,63,0.075) 1px, transparent 1px), linear-gradient(to bottom, rgba(124,43,63,0.075) 1px, transparent 1px)',
             backgroundSize: '48px 48px',
-            transform: `perspective(900px) rotateX(55deg) translateY(${-60 + scrollY * 0.16}px) translateX(${mouse.x * -16}px) scale(1.38)`,
+            transform:
+              'perspective(900px) rotateX(55deg) translate3d(calc(var(--mx, 0) * -14px), calc(-60px + var(--sy, 0) * 0.14px), 0) scale(1.36)',
             transformOrigin: 'center top',
             maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.92), transparent 85%)'
           }}
         />
 
         <div
-          className="absolute -top-32 right-[-120px] w-[720px] h-[720px] -z-20 pointer-events-none opacity-35"
+          className="absolute -top-32 right-[-120px] w-[720px] h-[720px] -z-20 pointer-events-none opacity-35 transform-gpu"
           style={{
-            transform: `translate3d(${mouse.x * 26}px, ${mouse.y * 20 + scrollY * 0.2}px, 0)`
+            transform: 'translate3d(calc(var(--mx, 0) * 24px), calc(var(--my, 0) * 18px + var(--sy, 0) * 0.16px), 0)'
           }}
         >
           <div
@@ -457,9 +447,9 @@ export default function HomeView() {
         </div>
 
         <div
-          className="absolute top-12 left-[-180px] w-[540px] h-[540px] -z-20 pointer-events-none opacity-30"
+          className="absolute top-12 left-[-180px] w-[540px] h-[540px] -z-20 pointer-events-none opacity-30 transform-gpu"
           style={{
-            transform: `translate3d(${mouse.x * -22}px, ${mouse.y * -16 + scrollY * 0.12}px, 0)`
+            transform: 'translate3d(calc(var(--mx, 0) * -20px), calc(var(--my, 0) * -14px + var(--sy, 0) * 0.1px), 0)'
           }}
         >
           <div
@@ -471,21 +461,12 @@ export default function HomeView() {
           />
         </div>
 
-        <div
-          className="absolute -top-24 right-0 w-[620px] h-[620px] bg-gradient-to-bl from-[#F7EBEF] via-indigo-100/55 to-transparent blur-3xl -z-10 opacity-85 pointer-events-none animate-blob-morph"
-          style={{ transform: `translate3d(${mouse.x * -18}px, ${scrollY * 0.12}px, 0)` }}
-        />
-        <div
-          className="absolute bottom-0 -left-24 w-[480px] h-[480px] bg-gradient-to-tr from-rose-100/60 via-amber-50/50 to-transparent blur-3xl -z-10 pointer-events-none animate-blob-morph"
-          style={{ animationDelay: '-5s', transform: `translate3d(${mouse.x * 16}px, ${-scrollY * 0.08}px, 0)` }}
-        />
+        <div className="absolute -top-24 right-0 w-[620px] h-[620px] bg-gradient-to-bl from-[#F7EBEF] via-indigo-100/55 to-transparent blur-3xl -z-10 opacity-85 pointer-events-none" />
+        <div className="absolute bottom-0 -left-24 w-[480px] h-[480px] bg-gradient-to-tr from-rose-100/60 via-amber-50/50 to-transparent blur-3xl -z-10 pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div
-              className="lg:col-span-7 space-y-6 text-center lg:text-left"
-              style={{ transform: `translate3d(0, ${Math.min(scrollY * 0.07, 30)}px, 0)` }}
-            >
+            <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
               <h1 className="hero-stagger-1 text-4xl sm:text-6xl lg:text-[70px] font-black text-[#1E2226] tracking-tight font-display leading-[1.02]">
                 Every Event. <br />
                 <span className="bg-gradient-to-r from-[#7C2B3F] via-rose-500 to-indigo-600 bg-clip-text text-transparent animate-gradient-text">
@@ -499,7 +480,7 @@ export default function HomeView() {
 
               <form
                 onSubmit={handleHeroSearch}
-                className="hero-stagger-3 max-w-xl mx-auto lg:mx-0 bg-white/95 backdrop-blur-md p-2 rounded-2xl border border-stone-200/90 shadow-xl shadow-stone-200/60 flex items-center gap-2 transition-all duration-300 focus-within:border-[#7C2B3F] focus-within:ring-4 focus-within:ring-[#7C2B3F]/10 hover:shadow-2xl"
+                className="hero-stagger-3 max-w-xl mx-auto lg:mx-0 bg-white/95 p-2 rounded-2xl border border-stone-200/90 shadow-xl shadow-stone-200/60 flex items-center gap-2 transition-all duration-300 focus-within:border-[#7C2B3F] focus-within:ring-4 focus-within:ring-[#7C2B3F]/10 hover:shadow-2xl"
               >
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-stone-400" />
@@ -530,7 +511,7 @@ export default function HomeView() {
                 </button>
                 <button
                   onClick={() => navigateTo('register-org')}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white/90 backdrop-blur-md hover:bg-white text-stone-800 font-bold text-xs border border-stone-200 shadow-sm transition-all duration-300 cursor-pointer flex items-center justify-center gap-2 hover:-translate-y-1 hover:shadow-md active:scale-95"
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white hover:bg-stone-50 text-stone-800 font-bold text-xs border border-stone-200 shadow-sm transition-all duration-300 cursor-pointer flex items-center justify-center gap-2 hover:-translate-y-1 hover:shadow-md active:scale-95"
                 >
                   <Building2 className="w-4 h-4 text-[#7C2B3F]" />
                   <span>Host an Event</span>
@@ -551,17 +532,16 @@ export default function HomeView() {
             </div>
 
             <div
-              className="lg:col-span-5 relative animate-float-y"
+              className="lg:col-span-5 relative animate-float-y transform-gpu"
               style={{
-                transform: `perspective(1200px) rotateY(${mouse.x * 6}deg) rotateX(${mouse.y * -5}deg) translate3d(0, ${-scrollY * 0.06}px, 0)`,
-                transition: 'transform 110ms ease-out'
+                transform: 'perspective(1200px) rotateY(calc(var(--mx, 0) * 6deg)) rotateX(calc(var(--my, 0) * -5deg))',
+                transition: 'transform 120ms ease-out'
               }}
             >
               <GlassLogo3D />
             </div>
           </div>
 
-          {/* Stats with FLIP 3D entrance */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16 pt-10 border-t border-stone-200/70">
             {[
               { val: publicEvents.length, label: 'Live Campus Events', color: 'text-[#7C2B3F]' },
@@ -569,8 +549,8 @@ export default function HomeView() {
               { val: totalRegistrations + bookings.length, label: 'Confirmed Passes', color: 'text-emerald-600' },
               { val: certificates.length, label: 'Issued Certificates', color: 'text-amber-600' }
             ].map((stat, i) => (
-              <Reveal key={i} delay={i * 110} variant="flip">
-                <TiltCard className="p-5 rounded-3xl bg-white/90 backdrop-blur-md border border-stone-200/80 shadow-sm hover:shadow-xl transition-shadow">
+              <Reveal key={i} delay={i * 90} variant="flip">
+                <TiltCard className="p-5 rounded-3xl bg-white border border-stone-200/80 shadow-sm hover:shadow-xl transition-shadow">
                   <span className={`text-3xl font-black ${stat.color} font-display block`}>
                     <AnimatedNumber value={stat.val} />
                   </span>
@@ -580,14 +560,14 @@ export default function HomeView() {
             ))}
           </div>
 
-          <Reveal delay={160} variant="blur" className="mt-10 flex flex-wrap items-center justify-between gap-3">
+          <Reveal delay={140} variant="blur" className="mt-10 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Browse by Category:</span>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => navigateTo('explore', `cat:${cat.slug}`)}
-                  className="px-4 py-2 rounded-full bg-white/90 backdrop-blur-sm border border-stone-200 hover:border-[#7C2B3F] hover:text-[#7C2B3F] hover:shadow-md text-xs font-bold text-stone-700 shadow-sm transition-all duration-300 cursor-pointer flex items-center gap-2 hover:-translate-y-0.5 active:scale-95"
+                  className="px-4 py-2 rounded-full bg-white border border-stone-200 hover:border-[#7C2B3F] hover:text-[#7C2B3F] hover:shadow-md text-xs font-bold text-stone-700 shadow-sm transition-all duration-300 cursor-pointer flex items-center gap-2 hover:-translate-y-0.5 active:scale-95"
                 >
                   <span>{cat.name}</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-stone-100 text-stone-500">{cat.count}</span>
@@ -691,7 +671,7 @@ export default function HomeView() {
           ].map((item, idx) => {
             const Icon = item.icon;
             return (
-              <Reveal key={idx} delay={idx * 110} variant="zoom">
+              <Reveal key={idx} delay={idx * 90} variant="zoom">
                 <TiltCard
                   onClick={() => navigateTo('explore', item.slug)}
                   className={`p-6 rounded-3xl border ${item.bg} hover:shadow-2xl transition-shadow duration-300 cursor-pointer space-y-3 h-full`}
@@ -734,7 +714,7 @@ export default function HomeView() {
             {(fests || []).map((fest, idx) => {
               const festEvents = publicEvents.filter((ev) => Number(ev.festId) === Number(fest.id));
               return (
-                <Reveal key={fest.id} delay={idx * 120} variant="curtain">
+                <Reveal key={fest.id} delay={idx * 100} variant="curtain">
                   <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col h-full">
                     <div
                       onClick={() => navigateTo('explore', `fest:${fest.id}`)}
@@ -743,6 +723,7 @@ export default function HomeView() {
                       <img
                         src={fest.banner || festEvents[0]?.banner || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1000&q=80'}
                         alt={fest.name}
+                        loading="lazy"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
@@ -835,7 +816,7 @@ export default function HomeView() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {displayFeatured.map((event, idx) => (
-            <Reveal key={event.id} delay={idx * 120} variant="up">
+            <Reveal key={event.id} delay={idx * 100} variant="up">
               <div
                 onClick={() => navigateTo('event', event.id.toString())}
                 className="bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col group cursor-pointer h-full"
@@ -844,16 +825,17 @@ export default function HomeView() {
                   <img
                     src={event.banner}
                     alt={event.name}
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out opacity-95"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent"></div>
 
                   <div className="absolute top-3.5 left-3.5 flex gap-2">
-                    <span className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[11px] font-bold text-stone-800 shadow-sm">
+                    <span className="px-3 py-1 rounded-full bg-white/95 text-[11px] font-bold text-stone-800 shadow-sm">
                       {event.category}
                     </span>
                     <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold backdrop-blur-md shadow-sm ${
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold shadow-sm ${
                         event.eventType === 'free' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
                       }`}
                     >
@@ -919,8 +901,7 @@ export default function HomeView() {
         <div
           className="absolute inset-0 opacity-20 pointer-events-none"
           style={{
-            backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 22px)',
-            transform: `translate3d(0, ${(scrollY - 1200) * 0.08}px, 0)`
+            backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 22px)'
           }}
         />
         <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[340px] bg-gradient-to-b from-[#7C2B3F]/25 via-indigo-600/15 to-transparent blur-3xl pointer-events-none" />
@@ -938,10 +919,10 @@ export default function HomeView() {
             <Reveal delay={0} variant="drop3d" className="md:col-span-2">
               <BentoGlowCard className="rounded-3xl p-8 text-white shadow-2xl space-y-6 event-gradient-vibrant border border-white/10 h-full">
                 <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center backdrop-blur-md">
+                  <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
                     <MailCheck className="w-6 h-6 text-white" />
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider backdrop-blur-md">
+                  <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider">
                     Fast Guest Checkout
                   </span>
                 </div>
@@ -961,8 +942,8 @@ export default function HomeView() {
               </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={130} variant="drop3d">
-              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 space-y-4 h-full">
+            <Reveal delay={110} variant="drop3d">
+              <BentoGlowCard className="bg-white/5 rounded-3xl border border-white/10 p-7 space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
                   <ScanLine className="w-6 h-6" />
                 </div>
@@ -984,8 +965,8 @@ export default function HomeView() {
               </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={240} variant="drop3d">
-              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 space-y-4 h-full">
+            <Reveal delay={200} variant="drop3d">
+              <BentoGlowCard className="bg-white/5 rounded-3xl border border-white/10 p-7 space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
                   <Award className="w-6 h-6" />
                 </div>
@@ -1007,8 +988,8 @@ export default function HomeView() {
               </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={350} variant="drop3d" className="md:col-span-2">
-              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 h-full">
+            <Reveal delay={290} variant="drop3d" className="md:col-span-2">
+              <BentoGlowCard className="bg-white/5 rounded-3xl border border-white/10 p-7 h-full">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 h-full">
                   <div className="space-y-3 max-w-lg">
                     <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
@@ -1059,7 +1040,7 @@ export default function HomeView() {
             { num: '04', role: 'Coordinator', color: 'bg-sky-100 text-sky-700', title: 'Gate Check-in', desc: 'Scan attendee QR codes at the venue and export attendance' },
             { num: '05', role: 'Org + Coord', color: 'bg-amber-100 text-amber-700', title: 'Send Certificates', desc: 'Approve winner lists and email PDF certificates directly' }
           ].map((step, idx) => (
-            <Reveal key={idx} delay={idx * 100} variant="unfold">
+            <Reveal key={idx} delay={idx * 85} variant="unfold">
               <div
                 className={`bg-white rounded-3xl p-6 border border-stone-200/80 text-left shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 h-full ${
                   idx % 2 === 1 ? 'md:translate-y-4' : ''
@@ -1081,7 +1062,7 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 7. REGISTERED ORGANIZATIONS (FOCUS-IN BLUR REVEAL) */}
+      {/* 7. REGISTERED ORGANIZATIONS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
         <Reveal variant="blur" className="text-center max-w-2xl mx-auto mb-12">
           <span className="text-xs font-bold uppercase tracking-wider text-[#7C2B3F] block mb-1">
@@ -1094,12 +1075,12 @@ export default function HomeView() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {organizations.map((org, idx) => (
-            <Reveal key={org.id} delay={idx * 110} variant="blur">
+            <Reveal key={org.id} delay={idx * 90} variant="blur">
               <div className="bg-white p-7 rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between h-full">
                 <div>
                   <div className="flex items-center gap-3.5 mb-4">
                     <div className="w-13 h-13 rounded-2xl bg-white border border-stone-200 shadow-md p-1.5 flex items-center justify-center overflow-hidden shrink-0">
-                      <img src={org.logo} alt={org.name} className="w-full h-full object-contain rounded-xl" />
+                      <img src={org.logo} alt={org.name} loading="lazy" className="w-full h-full object-contain rounded-xl" />
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-stone-900 font-display">{org.name}</h4>
