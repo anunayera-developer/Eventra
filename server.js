@@ -953,7 +953,7 @@ app.get('/api/bootstrap', async (req, res) => {
     const mappedEvents = allEvents.map(mapEvent);
     const mappedCategories = categories.map((c) => ({
       ...c,
-      count: mappedEvents.filter((e) => e.categorySlug === c.slug || e.category.toLowerCase() === c.slug).length
+      count: mappedEvents.filter((e) => e.categorySlug === c.slug || (e.category || '').toLowerCase() === c.slug).length
     }));
 
     let users = [];
