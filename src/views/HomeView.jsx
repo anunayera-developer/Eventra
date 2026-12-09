@@ -89,6 +89,11 @@ function Reveal({ children, delay = 0, variant = 'up', className = '' }) {
       opacity: 0,
       transform: 'scale(0.97)',
       filter: 'blur(12px)'
+    },
+    drop3d: {
+      opacity: 0,
+      transform: 'perspective(1100px) rotateX(-24deg) translateY(-34px) scale(0.92)',
+      filter: 'blur(6px)'
     }
   };
 
@@ -177,6 +182,36 @@ function TiltCard({ children, className = '', onClick }) {
         />
       )}
       {children}
+    </div>
+  );
+}
+
+function BentoGlowCard({ children, className = '' }) {
+  const [spot, setSpot] = useState({ x: 50, y: 50, active: false });
+
+  const handleMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setSpot({
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100,
+      active: true
+    });
+  };
+
+  return (
+    <div
+      onMouseMove={handleMove}
+      onMouseLeave={() => setSpot((s) => ({ ...s, active: false }))}
+      className={`relative overflow-hidden transition-all duration-500 hover:-translate-y-1.5 hover:border-rose-400/40 hover:shadow-2xl hover:shadow-rose-950/40 ${className}`}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: spot.active ? 1 : 0,
+          background: `radial-gradient(360px circle at ${spot.x}% ${spot.y}%, rgba(244, 63, 94, 0.16), rgba(99, 102, 241, 0.1) 45%, transparent 75%)`
+        }}
+      />
+      <div className="relative z-10 h-full flex flex-col justify-between">{children}</div>
     </div>
   );
 }
@@ -879,7 +914,7 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 5. PARALLAX DARK DEPTH BENTO (DIRECTIONAL SKEW SLIDE) */}
+      {/* 5. DARK BENTO (3D CASCADE DROP + MAGNETIC GLOW AURA) */}
       <section className="relative overflow-hidden bg-[#141417] text-white py-24 border-y border-stone-800">
         <div
           className="absolute inset-0 opacity-20 pointer-events-none"
@@ -888,8 +923,9 @@ export default function HomeView() {
             transform: `translate3d(0, ${(scrollY - 1200) * 0.08}px, 0)`
           }}
         />
+        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[340px] bg-gradient-to-b from-[#7C2B3F]/25 via-indigo-600/15 to-transparent blur-3xl pointer-events-none" />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal variant="zoom" className="text-center max-w-2xl mx-auto mb-14">
+          <Reveal variant="drop3d" className="text-center max-w-2xl mx-auto mb-14">
             <span className="text-xs font-bold uppercase tracking-wider text-rose-400 block mb-1">
               Built For Organizers &amp; Attendees
             </span>
@@ -899,8 +935,8 @@ export default function HomeView() {
           </Reveal>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Reveal delay={60} variant="left" className="md:col-span-2">
-              <TiltCard className="rounded-3xl p-8 text-white shadow-2xl flex flex-col justify-between space-y-6 event-gradient-vibrant border border-white/10 h-full">
+            <Reveal delay={0} variant="drop3d" className="md:col-span-2">
+              <BentoGlowCard className="rounded-3xl p-8 text-white shadow-2xl space-y-6 event-gradient-vibrant border border-white/10 h-full">
                 <div className="flex items-center justify-between">
                   <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center backdrop-blur-md">
                     <MailCheck className="w-6 h-6 text-white" />
@@ -922,11 +958,11 @@ export default function HomeView() {
                   <span className="px-3 py-1 rounded-full bg-white/15">2. Instant QR Pass</span>
                   <span className="px-3 py-1 rounded-full bg-white/15">3. PDF Certificate Mail</span>
                 </div>
-              </TiltCard>
+              </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={140} variant="right">
-              <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col justify-between space-y-4 h-full">
+            <Reveal delay={130} variant="drop3d">
+              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
                   <ScanLine className="w-6 h-6" />
                 </div>
@@ -945,11 +981,11 @@ export default function HomeView() {
                   <span>Open Pass Scanner</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              </TiltCard>
+              </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={180} variant="left">
-              <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col justify-between space-y-4 h-full">
+            <Reveal delay={240} variant="drop3d">
+              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 space-y-4 h-full">
                 <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
                   <Award className="w-6 h-6" />
                 </div>
@@ -968,35 +1004,37 @@ export default function HomeView() {
                   <span>Verify a Certificate</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              </TiltCard>
+              </BentoGlowCard>
             </Reveal>
 
-            <Reveal delay={240} variant="right" className="md:col-span-2">
-              <TiltCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 h-full">
-                <div className="space-y-3 max-w-lg">
-                  <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Separate Organization Workspaces</span>
+            <Reveal delay={350} variant="drop3d" className="md:col-span-2">
+              <BentoGlowCard className="bg-white/5 backdrop-blur-xl rounded-3xl border border-white/10 p-7 h-full">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 h-full">
+                  <div className="space-y-3 max-w-lg">
+                    <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Separate Organization Workspaces</span>
+                    </div>
+                    <h3 className="text-xl font-bold text-white font-display">
+                      Built for Multiple Colleges &amp; Clubs
+                    </h3>
+                    <p className="text-stone-400 text-xs leading-relaxed">
+                      Each college council or student chapter manages its own fests, events, coordinators, logo branding, and certificates independently.
+                    </p>
                   </div>
-                  <h3 className="text-xl font-bold text-white font-display">
-                    Built for Multiple Colleges &amp; Clubs
-                  </h3>
-                  <p className="text-stone-400 text-xs leading-relaxed">
-                    Each college council or student chapter manages its own fests, events, coordinators, logo branding, and certificates independently.
-                  </p>
-                </div>
 
-                <div className="flex flex-col gap-2 shrink-0 w-full sm:w-auto">
-                  <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-xs font-bold text-emerald-200 flex items-center gap-2">
-                    <CreditCard className="w-4 h-4" />
-                    <span>Card &amp; UPI Checkout</span>
-                  </div>
-                  <div className="px-4 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/30 text-xs font-bold text-rose-200 flex items-center gap-2">
-                    <Building2 className="w-4 h-4" />
-                    <span>Dedicated Org Dashboards</span>
+                  <div className="flex flex-col gap-2 shrink-0 w-full sm:w-auto">
+                    <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-xs font-bold text-emerald-200 flex items-center gap-2">
+                      <CreditCard className="w-4 h-4" />
+                      <span>Card &amp; UPI Checkout</span>
+                    </div>
+                    <div className="px-4 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/30 text-xs font-bold text-rose-200 flex items-center gap-2">
+                      <Building2 className="w-4 h-4" />
+                      <span>Dedicated Org Dashboards</span>
+                    </div>
                   </div>
                 </div>
-              </TiltCard>
+              </BentoGlowCard>
             </Reveal>
           </div>
         </div>
