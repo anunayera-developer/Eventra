@@ -53,7 +53,7 @@ export default function Navbar() {
     if (role === 'org_admin') return 'Org Admin';
     if (role === 'fest_coordinator') return 'Fest Coordinator';
     if (role === 'coordinator') return 'Coordinator';
-    if (role === 'participant') return 'Participant';
+    if (role === 'participant') return 'Participant Hub';
     return role;
   };
 

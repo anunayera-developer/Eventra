@@ -99,6 +99,7 @@ export default function OrgAdminDashboard() {
   const [newEventVenue, setNewEventVenue] = useState('College Main Auditorium');
   const [newEventMaxParticipants, setNewEventMaxParticipants] = useState(200);
   const [newEventParticipationType, setNewEventParticipationType] = useState('individual');
+  const [newEventMinTeamSize, setNewEventMinTeamSize] = useState(2);
   const [newEventMaxTeamSize, setNewEventMaxTeamSize] = useState(4);
   const [newEventBanner, setNewEventBanner] = useState('');
   const [newEventVisibility, setNewEventVisibility] = useState('public');
@@ -145,6 +146,7 @@ export default function OrgAdminDashboard() {
       eventType: evt.eventType || 'free',
       ticketPrice: evt.ticketPrice || 0,
       participationType: evt.participationType || 'individual',
+      minTeamSize: evt.minTeamSize || 2,
       maxTeamSize: evt.maxTeamSize || 4,
       date: evt.date || '',
       startTime: evt.startTime || '10:00 AM',
@@ -166,7 +168,8 @@ export default function OrgAdminDashboard() {
       ...editingEvent,
       festId: editingEvent.festId ? Number(editingEvent.festId) : null,
       ticketPrice: editingEvent.eventType === 'free' ? 0 : Number(editingEvent.ticketPrice || 0),
-      maxTeamSize: editingEvent.participationType === 'team' ? Number(editingEvent.maxTeamSize || 2) : 1,
+      minTeamSize: editingEvent.participationType === 'team' ? Math.max(1, Number(editingEvent.minTeamSize || 2)) : 1,
+      maxTeamSize: editingEvent.participationType === 'team' ? Math.max(Number(editingEvent.minTeamSize || 2), Number(editingEvent.maxTeamSize || 2)) : 1,
       maxParticipants: Number(editingEvent.maxParticipants || 200)
     });
     setEditingEvent(null);
@@ -266,7 +269,8 @@ export default function OrgAdminDashboard() {
       eventType: newEventType,
       ticketPrice: newEventType === 'free' ? 0 : Number(newEventPrice),
       participationType: newEventParticipationType,
-      maxTeamSize: newEventParticipationType === 'team' ? Number(newEventMaxTeamSize || 2) : 1,
+      minTeamSize: newEventParticipationType === 'team' ? Math.max(1, Number(newEventMinTeamSize || 2)) : 1,
+      maxTeamSize: newEventParticipationType === 'team' ? Math.max(Number(newEventMinTeamSize || 2), Number(newEventMaxTeamSize || 2)) : 1,
       date: newEventDate,
       startTime: newEventStartTime || '10:00 AM',
       endTime: newEventEndTime || '05:00 PM',
@@ -1073,15 +1077,27 @@ export default function OrgAdminDashboard() {
                     </select>
                   </div>
                   {newEventParticipationType === 'team' ? (
-                    <div>
-                      <label className="block font-semibold text-stone-700 mb-1">Max Team Size</label>
-                      <input
-                        type="number"
-                        min="2"
-                        value={newEventMaxTeamSize}
-                        onChange={(e) => setNewEventMaxTeamSize(e.target.value)}
-                        className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block font-semibold text-stone-700 mb-1">Min / Team</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={newEventMinTeamSize}
+                          onChange={(e) => setNewEventMinTeamSize(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-stone-700 mb-1">Max / Team</label>
+                        <input
+                          type="number"
+                          min={newEventMinTeamSize || 1}
+                          value={newEventMaxTeamSize}
+                          onChange={(e) => setNewEventMaxTeamSize(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
+                        />
+                      </div>
                     </div>
                   ) : (
                     <div />
@@ -1692,15 +1708,27 @@ export default function OrgAdminDashboard() {
                     </select>
                   </div>
                   {editingEvent.participationType === 'team' && (
-                    <div>
-                      <label className="block font-semibold text-stone-700 mb-1">Max Team Size</label>
-                      <input
-                        type="number"
-                        min="2"
-                        value={editingEvent.maxTeamSize}
-                        onChange={(e) => setEditingEvent({ ...editingEvent, maxTeamSize: e.target.value })}
-                        className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block font-semibold text-stone-700 mb-1">Min / Team</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={editingEvent.minTeamSize || 2}
+                          onChange={(e) => setEditingEvent({ ...editingEvent, minTeamSize: e.target.value })}
+                          className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-stone-700 mb-1">Max / Team</label>
+                        <input
+                          type="number"
+                          min={editingEvent.minTeamSize || 1}
+                          value={editingEvent.maxTeamSize}
+                          onChange={(e) => setEditingEvent({ ...editingEvent, maxTeamSize: e.target.value })}
+                          className="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-200"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>

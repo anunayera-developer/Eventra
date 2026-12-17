@@ -174,6 +174,29 @@ export function AppProvider({ children }) {
     }
   };
 
+  const registerParticipant = async ({ name, email, phone, password }) => {
+    try {
+      const res = await fetch('/api/auth/register-participant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, phone, password })
+      });
+      const result = await res.json();
+      if (res.ok && result.success) {
+        setSessionToken(result.token);
+        setCurrentUser(result.user);
+        rememberAccountOnDevice(result.user);
+        await refreshFromDatabase();
+        showToast(`Participant account created! Welcome, ${result.user.name}.`);
+        navigateTo('my-certificates');
+        return { success: true, user: result.user };
+      }
+      return { success: false, message: result.message || 'Could not create participant account.' };
+    } catch {
+      return { success: false, message: 'Server error while creating account.' };
+    }
+  };
+
   const logout = async () => {
     await authFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setCurrentUser(null);
@@ -229,9 +252,18 @@ export function AppProvider({ children }) {
     });
     const result = await res.json();
     if (res.ok && result.booking) {
+      if (result.token && result.user) {
+        setSessionToken(result.token);
+        setCurrentUser(result.user);
+        rememberAccountOnDevice(result.user);
+      }
       await refreshFromDatabase();
       triggerCelebration();
-      showToast(`Pass confirmed! Your pass has been sent to ${bookingData.attendeeEmail}.`);
+      if (result.booking.paymentStatus === 'pending') {
+        showToast(`Registration saved! Complete payment from your Participant Hub to unlock your QR pass.`);
+      } else {
+        showToast(`Pass confirmed! Your pass has been sent to ${bookingData.attendeeEmail}.`);
+      }
       return result.booking;
     }
     showToast(result.error || 'Failed to create booking.', 'error');
@@ -246,6 +278,19 @@ export function AppProvider({ children }) {
     } else {
       showToast('Unable to cancel booking.', 'error');
     }
+  };
+
+  const payBooking = async (bookingId) => {
+    const res = await authFetch(`/api/bookings/${bookingId}/pay`, { method: 'POST' });
+    const result = await res.json().catch(() => ({}));
+    if (res.ok && result.booking) {
+      await refreshFromDatabase();
+      triggerCelebration();
+      showToast('Payment completed! Your QR pass is now confirmed and emailed.');
+      return result.booking;
+    }
+    showToast(result.error || 'Payment failed.', 'error');
+    return null;
   };
 
   const checkInAttendee = async (bookingId) => {
@@ -638,12 +683,14 @@ export function AppProvider({ children }) {
         authFetch,
         refreshFromDatabase,
         login,
+        registerParticipant,
         logout,
         changeOwnPassword,
         registerOrganization,
         updateOrganization,
         bookEvent,
         cancelBooking,
+        payBooking,
         checkInAttendee,
         updateOrgStatus,
         toggleOrgFeature,

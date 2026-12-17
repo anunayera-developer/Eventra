@@ -20,11 +20,14 @@ import QrCodeViewer from '../components/common/QrCodeViewer';
 import { resolveBannerUrl, getFallbackBannerUrl } from '../utils/media';
 
 export default function EventDetailsView() {
-  const { events, fests, organizations, route, navigateTo, bookEvent, senderEmail } = useApp();
+  const { events, fests, organizations, currentUser, route, navigateTo, bookEvent, senderEmail } = useApp();
   const eventId = Number(route.param);
   const event = events.find((e) => e.id === eventId) || events[0];
   const parentFest = event?.festId ? (fests || []).find((f) => Number(f.id) === Number(event.festId)) : null;
   const org = organizations.find((o) => o.id === event?.organizationId) || organizations[0];
+
+  const minTeam = Math.max(1, Number(event?.minTeamSize || 2));
+  const maxTeam = Math.max(minTeam, Number(event?.maxTeamSize || 4));
 
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
   const [step, setStep] = useState('details'); // 'details' | 'payment' | 'confirmed'
@@ -33,15 +36,30 @@ export default function EventDetailsView() {
   const [attendeePhone, setAttendeePhone] = useState('');
   const [institution, setInstitution] = useState('');
   const [teamName, setTeamName] = useState('');
+  const [teamSize, setTeamSize] = useState(minTeam);
+  const [teamMembersText, setTeamMembersText] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('sandbox_card');
   const [processingPayment, setProcessingPayment] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState(null);
 
   const openRegistration = () => {
     setConfirmedBooking(null);
+    if (currentUser) {
+      setAttendeeName((prev) => prev || currentUser.name || '');
+      setAttendeeEmail((prev) => prev || currentUser.email || '');
+      setAttendeePhone((prev) => prev || currentUser.phone || '');
+    }
+    setTeamSize(minTeam);
     setStep('details');
     setRegisterModalOpen(true);
   };
+
+  const buildTeamMembersList = () =>
+    teamMembersText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
   const handleDetailsSubmit = async (e) => {
     e.preventDefault();
@@ -59,6 +77,9 @@ export default function EventDetailsView() {
       attendeePhone,
       institution,
       teamName,
+      teamSize: event.participationType === 'team' ? Number(teamSize || minTeam) : 1,
+      teamMembers: event.participationType === 'team' ? buildTeamMembersList() : [],
+      accountPassword: !currentUser && accountPassword.length >= 6 ? accountPassword : undefined,
       ticketType: 'Standard Pass (Free)'
     });
     if (booking) {
@@ -67,7 +88,7 @@ export default function EventDetailsView() {
     }
   };
 
-  const handleSandboxPayment = () => {
+  const handleSandboxPayment = (payLater = false) => {
     setProcessingPayment(true);
     setTimeout(async () => {
       const booking = await bookEvent({
@@ -77,6 +98,10 @@ export default function EventDetailsView() {
         attendeePhone,
         institution,
         teamName,
+        teamSize: event.participationType === 'team' ? Number(teamSize || minTeam) : 1,
+        teamMembers: event.participationType === 'team' ? buildTeamMembersList() : [],
+        accountPassword: !currentUser && accountPassword.length >= 6 ? accountPassword : undefined,
+        payLater,
         ticketType: `General Admission (Rs. ${event.ticketPrice})`
       });
       setProcessingPayment(false);
@@ -84,7 +109,7 @@ export default function EventDetailsView() {
         setConfirmedBooking(booking);
         setStep('confirmed');
       }
-    }, 800);
+    }, payLater ? 150 : 600);
   };
 
   const isRegistrationClosed = event.status === 'completed' || event.status === 'cancelled' || event.status === 'suspended' || event.status === 'registration_closed';
@@ -140,7 +165,7 @@ export default function EventDetailsView() {
                 {event.eventType === 'free' ? 'Free Admission' : `Rs. ${event.ticketPrice}`}
               </span>
               <span className="px-3 py-1 rounded-full bg-black/40 backdrop-blur-md text-xs font-medium">
-                {event.participationType === 'team' ? `Team Event (Up to ${event.maxTeamSize} members)` : 'Individual Registration'}
+                {event.participationType === 'team' ? `Team Event (${minTeam === maxTeam ? `${maxTeam} participants` : `${minTeam}-${maxTeam} participants`})` : 'Individual Registration'}
               </span>
             </div>
 
@@ -346,14 +371,61 @@ export default function EventDetailsView() {
                 </div>
 
                 {event.participationType === 'team' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1">Team Name (Optional)</label>
+                  <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">Team Name *</label>
+                        <input
+                          type="text"
+                          required
+                          value={teamName}
+                          onChange={(e) => setTeamName(e.target.value)}
+                          placeholder="e.g. CyberTitans"
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-[#7C2B3F]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">
+                          Participants in Team ({minTeam}–{maxTeam}) *
+                        </label>
+                        <input
+                          type="number"
+                          required
+                          min={minTeam}
+                          max={maxTeam}
+                          value={teamSize}
+                          onChange={(e) => setTeamSize(e.target.value)}
+                          className="w-full px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-[#7C2B3F]"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Team Member Names (Comma separated, optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={teamMembersText}
+                        onChange={(e) => setTeamMembersText(e.target.value)}
+                        placeholder="Member 1, Member 2, ..."
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-[#7C2B3F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {!currentUser && (
+                  <div className="p-3.5 rounded-2xl bg-[#7C2B3F]/5 border border-[#7C2B3F]/20 space-y-1.5">
+                    <label className="block text-xs font-bold text-[#7C2B3F]">
+                      Create Participant Hub Password (Optional)
+                    </label>
                     <input
-                      type="text"
-                      value={teamName}
-                      onChange={(e) => setTeamName(e.target.value)}
-                      placeholder="e.g. CyberTitans"
-                      className="w-full px-4 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-sm focus:outline-none focus:border-[#7C2B3F] focus:bg-white"
+                      type="password"
+                      minLength={6}
+                      value={accountPassword}
+                      onChange={(e) => setAccountPassword(e.target.value)}
+                      placeholder="Min 6 chars — track status, pay later & download certificates"
+                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-[#7C2B3F]"
                     />
                   </div>
                 )}
@@ -430,19 +502,29 @@ export default function EventDetailsView() {
                   <button
                     type="button"
                     disabled={processingPayment}
-                    onClick={handleSandboxPayment}
+                    onClick={() => handleSandboxPayment(false)}
                     className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {processingPayment ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Verifying Sandbox Payment...</span>
+                        <span>Processing...</span>
                       </>
                     ) : (
                       <span>Pay Rs. {event.ticketPrice} & Issue Pass</span>
                     )}
                   </button>
                 </div>
+                {(currentUser || accountPassword.length >= 6) && (
+                  <button
+                    type="button"
+                    disabled={processingPayment}
+                    onClick={() => handleSandboxPayment(true)}
+                    className="w-full py-2.5 px-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs cursor-pointer"
+                  >
+                    Save Registration & Pay Later from Participant Hub
+                  </button>
+                )}
               </div>
             )}
 
@@ -453,33 +535,43 @@ export default function EventDetailsView() {
                 </div>
 
                 <h3 className="text-xl font-extrabold text-stone-900">
-                  Registration Successful!
+                  {confirmedBooking.paymentStatus === 'pending' ? 'Registration Saved (Payment Pending)' : 'Registration Successful!'}
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Direct pass email dispatched from <strong>{senderEmail}</strong> to <strong>{confirmedBooking.attendeeEmail}</strong>.
+                  {confirmedBooking.paymentStatus === 'pending' ? (
+                    <>Complete your Rs. {confirmedBooking.amount} payment in your <strong>Participant Hub</strong> to unlock your QR gate pass.</>
+                  ) : (
+                    <>Direct pass email dispatched from <strong>{senderEmail}</strong> to <strong>{confirmedBooking.attendeeEmail}</strong>.</>
+                  )}
                 </p>
 
-                <div className="py-2">
-                  <QrCodeViewer text={`EVENTRA:${confirmedBooking.bookingReference}:${confirmedBooking.qrToken}`} size={160} />
-                  <span className="block text-xs font-mono font-bold text-stone-700 mt-2">
-                    {confirmedBooking.bookingReference}
-                  </span>
-                  {confirmedBooking.transactionRef && (
-                    <span className="block text-[11px] text-emerald-700 font-semibold mt-0.5">
-                      Sandbox Payment Verified: {confirmedBooking.transactionRef}
+                {confirmedBooking.paymentStatus !== 'pending' && (
+                  <div className="py-2">
+                    <QrCodeViewer text={`EVENTRA:${confirmedBooking.bookingReference}:${confirmedBooking.qrToken}`} size={160} />
+                    <span className="block text-xs font-mono font-bold text-stone-700 mt-2">
+                      {confirmedBooking.bookingReference}
                     </span>
-                  )}
-                </div>
+                    {confirmedBooking.transactionRef && (
+                      <span className="block text-[11px] text-emerald-700 font-semibold mt-0.5">
+                        Sandbox Payment Verified: {confirmedBooking.transactionRef}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex gap-2">
                   <button
                     onClick={() => {
                       setRegisterModalOpen(false);
-                      navigateTo('pass', confirmedBooking.qrToken);
+                      if (confirmedBooking.paymentStatus === 'pending') {
+                        navigateTo('my-certificates');
+                      } else {
+                        navigateTo('pass', confirmedBooking.qrToken);
+                      }
                     }}
                     className="flex-1 py-3 px-4 rounded-xl bg-[#7C2B3F] hover:bg-[#5B1C2E] text-white font-bold text-xs shadow-md cursor-pointer"
                   >
-                    View Digital Pass &rarr;
+                    {confirmedBooking.paymentStatus === 'pending' ? 'Open Participant Hub & Pay ->' : 'View Digital Pass ->'}
                   </button>
                   <button
                     onClick={() => setRegisterModalOpen(false)}

@@ -403,6 +403,7 @@ async function runDatabaseInit() {
     )
   `);
   await ensureColumn(db, 'events', 'fest_id', 'BIGINT NULL');
+  await ensureColumn(db, 'events', 'min_team_size', 'INT DEFAULT 1');
   await ensureColumn(db, 'events', 'visibility', "VARCHAR(30) DEFAULT 'public'");
   await ensureColumn(db, 'events', 'assigned_coordinator', 'VARCHAR(255) NULL');
 
@@ -441,6 +442,8 @@ async function runDatabaseInit() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  await ensureColumn(db, 'bookings', 'team_size', 'INT DEFAULT 1');
+  await ensureColumn(db, 'bookings', 'team_members', 'TEXT NULL');
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS certificate_requests (

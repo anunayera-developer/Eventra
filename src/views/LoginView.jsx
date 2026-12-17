@@ -12,9 +12,12 @@ import {
 } from 'lucide-react';
 
 export default function LoginView() {
-  const { login, changeOwnPassword, navigateTo } = useApp();
+  const { login, registerParticipant, changeOwnPassword, navigateTo } = useApp();
   const passwordInputRef = useRef(null);
 
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'participant-signup'
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,10 +34,23 @@ export default function LoginView() {
     e.preventDefault();
     setError('');
     setLoading(true);
+    if (authMode === 'participant-signup') {
+      const result = await registerParticipant({
+        name: fullName.trim(),
+        email: identifier.trim(),
+        phone: phone.trim(),
+        password
+      });
+      setLoading(false);
+      if (!result.success) {
+        setError(result.message || 'Unable to create participant account.');
+      }
+      return;
+    }
     const result = await login(identifier.trim(), password);
     setLoading(false);
-    if (!result.ok) {
-      setError(result.error || 'Invalid credentials');
+    if (!result.success) {
+      setError(result.message || 'Invalid credentials');
       return;
     }
     if (result.user?.mustChangePassword) {
@@ -77,11 +93,34 @@ export default function LoginView() {
             />
           </div>
           <h2 className="text-2xl md:text-3xl font-extrabold text-stone-900 tracking-tight font-display">
-            Account Sign In
+            {authMode === 'participant-signup' ? 'Participant Account' : 'Account Sign In'}
           </h2>
           <p className="text-stone-500 text-xs sm:text-sm mt-1">
-            Enter your email or username and password to access your workspace
+            {authMode === 'participant-signup'
+              ? 'Track registrations, complete pending payments, and download achieved certificates'
+              : 'Enter your email or username and password to access your workspace'}
           </p>
+        </div>
+
+        <div className="grid grid-cols-2 p-1 rounded-2xl bg-stone-100 border border-stone-200 mb-5">
+          <button
+            type="button"
+            onClick={() => { setAuthMode('login'); setError(''); }}
+            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              authMode === 'login' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => { setAuthMode('participant-signup'); setError(''); }}
+            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              authMode === 'participant-signup' ? 'bg-white text-[#7C2B3F] shadow-sm' : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Participant Sign Up
+          </button>
         </div>
 
         {error && (
@@ -91,6 +130,31 @@ export default function LoginView() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {authMode === 'participant-signup' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Your full name"
+                  className="w-full px-3.5 py-3 rounded-xl border border-stone-200 bg-stone-50 text-stone-900 focus:bg-white focus:border-[#7C2B3F] outline-none text-sm transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">Phone Number</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="w-full px-3.5 py-3 rounded-xl border border-stone-200 bg-stone-50 text-stone-900 focus:bg-white focus:border-[#7C2B3F] outline-none text-sm transition-colors"
+                />
+              </div>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Email Address or Username

@@ -118,7 +118,8 @@ const mapEvent = (r) => ({
   eventType: r.event_type,
   ticketPrice: Number(r.ticket_price || 0),
   participationType: r.participation_type,
-  maxTeamSize: r.max_team_size,
+  minTeamSize: Number(r.min_team_size || 1),
+  maxTeamSize: Number(r.max_team_size || 1),
   date: r.event_date,
   startTime: r.start_time,
   endTime: r.end_time,
@@ -151,6 +152,11 @@ const mapBooking = (r) => ({
   bookingStatus: r.booking_status,
   qrToken: r.qr_token,
   teamName: r.team_name,
+  teamSize: Number(r.team_size || 1),
+  teamMembers: (() => {
+    if (!r.team_members) return [];
+    try { return JSON.parse(r.team_members); } catch { return []; }
+  })(),
   checkedIn: Boolean(r.checked_in),
   checkedInAt: r.checked_in_at,
   createdAt: r.created_at_label
@@ -1115,6 +1121,36 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/api/auth/register-participant', async (req, res) => {
+  try {
+    const { name, email, phone, password } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPhone = String(phone || '').trim();
+    if (!cleanName || !cleanEmail || !password || String(password).length < 6) {
+      return res.status(400).json({ success: false, message: 'Name, valid email, and a password (min 6 characters) are required.' });
+    }
+    const db = await getPool();
+    const [existing] = await db.query('SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [cleanEmail]);
+    if (existing.length) {
+      return res.status(409).json({ success: false, message: 'An account with this email already exists. Please sign in instead.' });
+    }
+    const username = cleanEmail.split('@')[0].replace(/[^a-z0-9._-]/gi, '') + '_' + Math.random().toString(36).slice(2, 6);
+    const hashed = hashPassword(String(password));
+    const [insertRes] = await db.query(
+      `INSERT INTO users (name, email, username, phone, password, role, status, must_change_password)
+       VALUES (?, ?, ?, ?, ?, 'participant', 'active', FALSE)`,
+      [cleanName, cleanEmail, username, cleanPhone || null, hashed]
+    );
+    const token = crypto.randomBytes(48).toString('hex');
+    await db.query('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [token, insertRes.insertId]);
+    const [freshRows] = await db.query('SELECT * FROM users WHERE id = ?', [insertRes.insertId]);
+    res.json({ success: true, token, user: mapUser(freshRows[0]) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 app.post('/api/auth/logout', async (req, res) => {
   try {
     if (req.sessionToken) {
@@ -1732,9 +1768,11 @@ app.post('/api/events', requireRole(['super_admin', 'org_admin']), async (req, r
     const orgId = req.user.role === 'org_admin' ? req.user.organizationId : (e.organizationId || 1);
     const db = await getPool();
     const slug = e.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const minTeam = Math.max(1, Number(e.minTeamSize || 1));
+    const maxTeam = Math.max(minTeam, Number(e.maxTeamSize || minTeam));
     const [result] = await db.query(
-      `INSERT INTO events (organization_id, fest_id, name, slug, category, category_slug, description, event_type, ticket_price, participation_type, max_team_size, event_date, start_time, end_time, venue, max_participants, current_participants, status, visibility, is_featured, banner, assigned_coordinator)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, FALSE, ?, ?)`,
+      `INSERT INTO events (organization_id, fest_id, name, slug, category, category_slug, description, event_type, ticket_price, participation_type, min_team_size, max_team_size, event_date, start_time, end_time, venue, max_participants, current_participants, status, visibility, is_featured, banner, assigned_coordinator)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, FALSE, ?, ?)`,
       [
         orgId,
         e.festId || null,
@@ -1746,7 +1784,8 @@ app.post('/api/events', requireRole(['super_admin', 'org_admin']), async (req, r
         e.eventType || 'free',
         e.ticketPrice || 0,
         e.participationType || 'individual',
-        e.maxTeamSize || 1,
+        e.participationType === 'team' ? minTeam : 1,
+        e.participationType === 'team' ? maxTeam : 1,
         e.date,
         e.startTime || '10:00 AM',
         e.endTime || '05:00 PM',
@@ -1810,6 +1849,7 @@ app.patch('/api/events/:id', requireRole(['super_admin', 'org_admin', 'fest_coor
       eventType,
       ticketPrice,
       participationType,
+      minTeamSize,
       maxTeamSize,
       maxParticipants,
       visibility,
@@ -1838,6 +1878,7 @@ app.patch('/api/events/:id', requireRole(['super_admin', 'org_admin', 'fest_coor
         event_type = ?,
         ticket_price = ?,
         participation_type = ?,
+        min_team_size = ?,
         max_team_size = ?,
         max_participants = ?,
         visibility = ?,
@@ -1858,6 +1899,7 @@ app.patch('/api/events/:id', requireRole(['super_admin', 'org_admin', 'fest_coor
         eventType !== undefined ? eventType : ev.event_type,
         ticketPrice !== undefined ? Number(ticketPrice) : ev.ticket_price,
         participationType !== undefined ? participationType : ev.participation_type,
+        minTeamSize !== undefined ? Number(minTeamSize) : (ev.min_team_size || 1),
         maxTeamSize !== undefined ? Number(maxTeamSize) : ev.max_team_size,
         maxParticipants !== undefined ? Number(maxParticipants) : ev.max_participants,
         visibility !== undefined ? visibility : (ev.visibility || 'public'),
@@ -1907,22 +1949,48 @@ app.delete('/api/events/:id', requireRole(['super_admin', 'org_admin']), async (
 // Guest Event Booking (Public)
 app.post('/api/bookings', async (req, res) => {
   try {
-    const { eventId, attendeeName, attendeeEmail, attendeePhone, institution, teamName, ticketType } = req.body;
+    const {
+      eventId,
+      attendeeName,
+      attendeeEmail,
+      attendeePhone,
+      institution,
+      teamName,
+      teamSize,
+      teamMembers,
+      ticketType,
+      payLater,
+      accountPassword
+    } = req.body;
     const db = await getPool();
     const [eventRows] = await db.query('SELECT * FROM events WHERE id = ?', [eventId]);
     if (!eventRows.length) return res.status(404).json({ error: 'Event not found' });
 
     const event = eventRows[0];
+    const isTeamEvent = event.participation_type === 'team';
+    const minTeam = Math.max(1, Number(event.min_team_size || 1));
+    const maxTeam = Math.max(minTeam, Number(event.max_team_size || 1));
+    const finalTeamSize = isTeamEvent ? Number(teamSize || minTeam) : 1;
+    if (isTeamEvent && (finalTeamSize < minTeam || finalTeamSize > maxTeam)) {
+      return res.status(400).json({ error: `Team size must be between ${minTeam} and ${maxTeam} participants.` });
+    }
+    const normalizedMembers = isTeamEvent && Array.isArray(teamMembers)
+      ? teamMembers.map((m) => String(m || '').trim()).filter(Boolean)
+      : [];
+
     const randomHex = Math.random().toString(36).substring(2, 9).toUpperCase();
     const reference = `EVT-2026-${randomHex}`;
     const token = `PASS_TOKEN_${Date.now()}_${randomHex}`;
-    const isPaid = event.event_type === 'paid';
-    const txnRef = isPaid ? `TXN-SANDBOX-${randomHex}` : null;
+    const isPaid = event.event_type === 'paid' && Number(event.ticket_price || 0) > 0;
+    const isPendingPayment = isPaid && Boolean(payLater);
+    const txnRef = isPaid && !isPendingPayment ? `TXN-SANDBOX-${randomHex}` : null;
+    const paymentStatus = isPaid ? (isPendingPayment ? 'pending' : 'paid') : 'free';
+    const bookingStatus = isPendingPayment ? 'pending_payment' : 'confirmed';
     const createdLabel = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
     const [result] = await db.query(
-      `INSERT INTO bookings (booking_reference, event_id, event_name, attendee_name, attendee_email, attendee_phone, institution, ticket_type, amount, payment_status, transaction_ref, booking_status, qr_token, team_name, checked_in, created_at_label)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, FALSE, ?)`,
+      `INSERT INTO bookings (booking_reference, event_id, event_name, attendee_name, attendee_email, attendee_phone, institution, ticket_type, amount, payment_status, transaction_ref, booking_status, qr_token, team_name, team_size, team_members, checked_in, created_at_label)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, ?)`,
       [
         reference,
         event.id,
@@ -1933,15 +2001,41 @@ app.post('/api/bookings', async (req, res) => {
         institution || 'Independent Participant',
         ticketType || (isPaid ? `General Admission (Rs. ${event.ticket_price})` : 'Standard Pass (Free)'),
         isPaid ? event.ticket_price : 0,
-        isPaid ? 'paid' : 'free',
+        paymentStatus,
         txnRef,
+        bookingStatus,
         token,
         teamName || null,
+        finalTeamSize,
+        normalizedMembers.length ? JSON.stringify(normalizedMembers) : null,
         createdLabel
       ]
     );
 
     await db.query('UPDATE events SET current_participants = current_participants + 1 WHERE id = ?', [event.id]);
+
+    // Optional participant account creation stored in MySQL `users` table
+    let sessionToken = null;
+    let participantUser = null;
+    let accountCreated = false;
+    const cleanEmail = String(attendeeEmail || '').trim().toLowerCase();
+    if (accountPassword && String(accountPassword).length >= 6 && cleanEmail) {
+      const [existingUsers] = await db.query('SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [cleanEmail]);
+      if (!existingUsers.length) {
+        const username = cleanEmail.split('@')[0].replace(/[^a-z0-9._-]/gi, '') + '_' + Math.random().toString(36).slice(2, 6);
+        const hashed = hashPassword(String(accountPassword));
+        const [uRes] = await db.query(
+          `INSERT INTO users (name, email, username, phone, password, role, status, must_change_password)
+           VALUES (?, ?, ?, ?, ?, 'participant', 'active', FALSE)`,
+          [String(attendeeName || '').trim() || username, cleanEmail, username, attendeePhone || null, hashed]
+        );
+        sessionToken = crypto.randomBytes(48).toString('hex');
+        await db.query('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))', [sessionToken, uRes.insertId]);
+        const [uRows] = await db.query('SELECT * FROM users WHERE id = ?', [uRes.insertId]);
+        participantUser = mapUser(uRows[0]);
+        accountCreated = true;
+      }
+    }
 
     await sendDirectEmail(db, {
       to: attendeeEmail,
@@ -1958,7 +2052,62 @@ app.post('/api/bookings', async (req, res) => {
     });
 
     const [bookingRows] = await db.query('SELECT * FROM bookings WHERE id = ?', [result.insertId]);
-    res.json({ booking: mapBooking(bookingRows[0]) });
+    res.json({
+      booking: mapBooking(bookingRows[0]),
+      token: sessionToken,
+      user: participantUser,
+      accountCreated
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Complete pending payment from Participant Dashboard
+app.post('/api/bookings/:id/pay', requireAuth, async (req, res) => {
+  try {
+    const db = await getPool();
+    const [rows] = await db.query(
+      'SELECT b.*, e.event_date, e.venue, e.organization_id FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.id = ?',
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Booking not found' });
+    const b = rows[0];
+
+    const isOwner = b.attendee_email && req.user.email && b.attendee_email.toLowerCase() === req.user.email.toLowerCase();
+    const isAdmin = req.user.role === 'super_admin' || (req.user.role === 'org_admin' && Number(b.organization_id) === Number(req.user.organizationId));
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: 'You are not authorized to pay for this booking.' });
+    }
+    if (b.booking_status === 'cancelled') {
+      return res.status(400).json({ error: 'Cannot pay for a cancelled booking.' });
+    }
+    if (b.payment_status === 'paid' || b.payment_status === 'free') {
+      return res.status(409).json({ error: 'This booking is already paid.' });
+    }
+
+    const txnRef = `TXN-LIVE-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+    await db.query(
+      "UPDATE bookings SET payment_status = 'paid', booking_status = 'confirmed', transaction_ref = ? WHERE id = ?",
+      [txnRef, b.id]
+    );
+
+    await sendAndLogEmail({
+      to: b.attendee_email,
+      subject: `Payment Confirmed & Event Pass: ${b.event_name}`,
+      type: 'Pass Confirmation',
+      attachment: `${b.booking_reference}-Pass.pdf`,
+      html: `<div style="font-family:sans-serif;padding:24px;border:1px solid #eee;border-radius:12px;">
+        <h2 style="color:#7C2B3F;">Payment Received — Your EVENTRA Pass is Confirmed!</h2>
+        <p>Hi <strong>${b.attendee_name}</strong>,</p>
+        <p>Your payment of <strong>Rs. ${b.amount}</strong> (Ref: ${txnRef}) for <strong>${b.event_name}</strong> has been confirmed.</p>
+        <p><strong>Pass Reference:</strong> ${b.booking_reference}<br/><strong>Date:</strong> ${b.event_date}<br/><strong>Venue:</strong> ${b.venue}</p>
+        <p>Present your QR pass at the event gate for check-in.</p>
+      </div>`
+    });
+
+    const [updatedRows] = await db.query('SELECT * FROM bookings WHERE id = ?', [b.id]);
+    res.json({ booking: mapBooking(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1994,12 +2143,15 @@ app.patch('/api/bookings/:id/checkin', requireRole(['super_admin', 'org_admin', 
   }
 });
 
-app.patch('/api/bookings/:id/cancel', requireRole(['super_admin', 'org_admin']), async (req, res) => {
+app.patch('/api/bookings/:id/cancel', requireRole(['super_admin', 'org_admin', 'participant']), async (req, res) => {
   try {
     const db = await getPool();
-    const [rows] = await db.query('SELECT b.event_id, e.organization_id FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.id = ?', [req.params.id]);
+    const [rows] = await db.query('SELECT b.event_id, b.attendee_email, e.organization_id FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
     if (req.user.role === 'org_admin' && Number(rows[0].organization_id) !== Number(req.user.organizationId)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    if (req.user.role === 'participant' && (!rows[0].attendee_email || rows[0].attendee_email.toLowerCase() !== (req.user.email || '').toLowerCase())) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     await db.query("UPDATE bookings SET booking_status = 'cancelled' WHERE id = ?", [req.params.id]);

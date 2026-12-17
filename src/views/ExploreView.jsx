@@ -8,6 +8,7 @@ export default function ExploreView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedType, setSelectedType] = useState('all');
+  const [selectedClassification, setSelectedClassification] = useState('all'); // 'all' | 'fests' | 'standalone'
   const [selectedFestId, setSelectedFestId] = useState(null);
 
   useEffect(() => {
@@ -38,6 +39,10 @@ export default function ExploreView() {
     }
     if (selectedFestId && Number(event.festId) !== Number(selectedFestId)) {
       return false;
+    }
+    if (!selectedFestId) {
+      if (selectedClassification === 'fests' && !event.festId) return false;
+      if (selectedClassification === 'standalone' && event.festId) return false;
     }
     const matchesSearch = 
       event.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -93,6 +98,46 @@ export default function ExploreView() {
           </button>
         )}
       </div>
+
+      {/* Separate Fest Classification Bar */}
+      {!activeFest && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'all', label: 'All Listings' },
+              { id: 'fests', label: `Fests (${(fests || []).length})` },
+              { id: 'standalone', label: 'Standalone Events' }
+            ].map((cls) => (
+              <button
+                key={cls.id}
+                onClick={() => setSelectedClassification(cls.id)}
+                className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer ${
+                  selectedClassification === cls.id
+                    ? 'bg-stone-900 text-white shadow-sm'
+                    : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                {cls.label}
+              </button>
+            ))}
+          </div>
+
+          {selectedClassification === 'fests' && (fests || []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {(fests || []).map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => navigateTo('explore', `fest:${f.id}`)}
+                  className="px-3.5 py-2 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>{f.name}</span>
+                  <span className="text-[10px] text-purple-600">({f.startDate})</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-3xl border border-stone-200/80 p-5 shadow-sm space-y-4">
